@@ -9,3 +9,7 @@ web/report/node_modules/
 web/report/dist/
 .github/release/node_modules/
 .DS_Store
+# /init links these to the operator's ~/.claude/blueprint; they don't resolve in other clones.
+.claude/core-principles.md
+.claude/mental-model.md
+.claude/claude-code-mental-model.md
