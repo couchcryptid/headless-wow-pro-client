@@ -5,6 +5,12 @@
       "objectives": [
         { "kind": "item", "id": 750, "count": 8 }
       ]
+    },
+    "90": {
+      "source": "count 0: an objective QuestieDB lists but Forever removed (e.g. in game, quest log shows only the flanks, 2026-11-24)",
+      "objectives": [
+        { "kind": "item", "id": 2665, "count": 0 }
+      ]
     }
   }
 }

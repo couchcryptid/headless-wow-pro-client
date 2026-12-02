@@ -132,7 +132,8 @@ describe("catalog (fixtures)", function()
   it("rejects a counts entry without a source or with a bad count", function()
     for _, body in ipairs({
       '{"quests": {"1001": {"objectives": [{"kind": "item", "id": 5001, "count": 4}]}}}',
-      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": 0}]}}}',
+      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": -1}]}}}',
+      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": 1.5}]}}}',
       '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "spell", "id": 5001, "count": 2}]}}}',
       '{"quests": {"1001": {"source": "x", "objectives": []}}}',
     }) do
@@ -142,6 +143,23 @@ describe("catalog (fixtures)", function()
       assert.is_false(ok, body)
       assert.matches("quest 1001", err)
     end
+  end)
+
+  it("drops an objective the counts file marks absent (count 0) and renumbers the rest", function()
+    local q = cat:quest(1014)
+    assert.are.equal(1, #q.objectives)
+    assert.are.same({ 5001 }, q.objectives[1].ids)
+    assert.are.equal(3, q.objectives[1].count)
+    assert.are.equal("verified", q.confidence)
+    assert.is_true(has_note(q, "item 5002 removed: not in Forever per the counts file (fixture: removed in Forever)"))
+  end)
+
+  it("drops two adjacent count-0 objectives and notes a count-0 entry that matches nothing", function()
+    local q = cat:quest(1016)
+    assert.are.equal(1, #q.objectives)
+    assert.are.same({ 5001 }, q.objectives[1].ids)
+    assert.is_true(has_note(q, "item 5020 removed: not in Forever per the counts file"))
+    assert.is_true(has_note(q, "counts file: item 9998 matches no objective of this quest"))
   end)
 
   it("marks a QuestieDB objective with no count in the text or counts file as assumed", function()

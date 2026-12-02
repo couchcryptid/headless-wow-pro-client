@@ -42,6 +42,14 @@ QUESTS[1013] = { name = "Fixture Named Kills", requiredLevel = 1, questLevel = 5
   objectivesText = { "Kill Fixture Boss, then speak with Fixture Taker." } }
 QUESTS[1012] = { name = "Fixture Text Overridden", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5001, "Fixture Pelt" } } }, objectivesText = { "Bring 3 Fixture Pelts." } }
+-- Objectives the counts file marks absent from Forever (count 0): 1014 drops the first of two
+-- (the second shifts to index 1); 1016 drops two adjacent ones and keeps the last.
+QUESTS[1014] = { name = "Fixture Removed Objective", requiredLevel = 1, questLevel = 5,
+  objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5001, "Fixture Pelt" } } },
+  objectivesText = { "Bring 3 Fixture Pelts and Fixture Fang." } }
+QUESTS[1016] = { name = "Fixture Two Removed", requiredLevel = 1, questLevel = 5,
+  objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5020, "Fixture Note" }, { 5001, "Fixture Pelt" } } },
+  objectivesText = { "Bring 3 Fixture Pelts." } }
 
 -- Item-started quests (QuestieDB startedBy = { creatures, objects, items }): the starter item is
 -- the item objective (1201), is no objective (1202), comes with a sourceItemId (1203), or the
@@ -109,6 +117,8 @@ local XP = {
   [1001] = { 18, 700 },
   [1005] = { 9, 250 },
   [1006] = { 13, 450 },
+  [1014] = { 5, 100 },
+  [1016] = { 5, 100 },
 }
 
 -- QuestieDB Enum.factionIDs shape: constant name -> faction id (invented subset).

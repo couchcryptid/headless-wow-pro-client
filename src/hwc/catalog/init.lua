@@ -83,8 +83,9 @@ function Catalog.counts_entry_problem(entry)
   for i, o in ipairs(entry.objectives) do
     local count = type(o) == "table" and o.count
     if type(o) ~= "table" or not COUNT_KINDS[o.kind] or type(o.id) ~= "number"
-      or type(count) ~= "number" or count < 1 or count % 1 ~= 0 then
-      return "objective " .. i .. " needs kind npc, object or item, a numeric id and a whole count of at least 1"
+      or type(count) ~= "number" or count < 0 or count % 1 ~= 0 then
+      return "objective " .. i .. " needs kind npc, object or item, a numeric id and a whole count of at least 0"
+        .. " (0: the objective is not in Forever)"
     end
   end
   return nil
@@ -92,6 +93,7 @@ end
 
 -- Hand-checked objective counts (QuestieDB has none): { quests = { ["<id>"] = {
 -- source = "how it was checked", objectives = { { kind, id, count }, ... } } } }.
+-- A count of 0 marks a QuestieDB objective Forever removed; build_quest drops it.
 local function load_counts(self, path)
   local ok = path ~= nil and lfs.attributes(path, "mode") == "file"
   self.sources.counts = { path = path, present = ok }
@@ -433,6 +435,8 @@ local function build_quest(self, id)
   end
 
   -- Hand-checked counts, matched by kind and id. An entry that matches nothing is noted.
+  -- A count of 0 marks an objective QuestieDB lists but Forever removed: it is dropped
+  -- below, so the objectives after it take the game's numbering.
   local counted = self.counts[tostring(id)]
   if counted then
     for _, e in ipairs(counted.objectives) do
@@ -440,16 +444,26 @@ local function build_quest(self, id)
       for _, o in ipairs(quest.objectives) do
         if o.kind == e.kind then
           for _, oid in ipairs(o.ids or {}) do
-            if oid == e.id then o.count, o.count_assumed, o.count_from, hit = e.count, nil, "counts file", true end
+            if oid == e.id then
+              o.count, o.count_assumed, o.count_from, hit = e.count, nil, "counts file", true
+              o.removed = e.count == 0 or nil
+            end
           end
         end
       end
-      if hit then
-        note(e.kind .. " " .. e.id .. " count " .. e.count .. " from the counts file (" .. counted.source .. ")")
-      else
+      if not hit then
         note("counts file: " .. e.kind .. " " .. e.id .. " matches no objective of this quest")
+      elseif e.count == 0 then
+        note(e.kind .. " " .. e.id .. " removed: not in Forever per the counts file (" .. counted.source .. ")")
+      else
+        note(e.kind .. " " .. e.id .. " count " .. e.count .. " from the counts file (" .. counted.source .. ")")
       end
     end
+    local kept = {}
+    for _, o in ipairs(quest.objectives) do
+      if not o.removed then kept[#kept + 1] = o end
+    end
+    quest.objectives = kept
   end
 
   -- A quest with a count nobody checked cannot be called verified: one assumed, or
