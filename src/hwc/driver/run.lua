@@ -716,10 +716,15 @@ function Driver:snapshot(cur, why, rows, out)
   return snap
 end
 
--- The first shown sticky C/K row for a quest not yet performed in this guide.
+-- The first shown sticky C/K row not yet performed in this guide: one with a quest
+-- (QID or ACTIVE), or one with no quest but an L tag. The second kind is the
+-- AVAILABLE-gated loot of an item-started quest (Riverglades K Scaldaron|AVAILABLE|95935|
+-- L|271612 1|S!US|): the loot is the player's work, and it is what shows the accept
+-- after it. A questless sticky with no L tag has nothing to perform.
 function Driver:sticky_row(rows, info)
   for _, r in ipairs(rows) do
-    if r.sticky and (r.action == "C" or r.action == "K") and r.qids and #r.qids > 0
+    local work = (r.qids and #r.qids > 0) or (r.tags and r.tags.lootitem)
+    if r.sticky and (r.action == "C" or r.action == "K") and work
       and not info.sticky_done[r.index] and not self.E:completed(r.index) then
       return r
     end

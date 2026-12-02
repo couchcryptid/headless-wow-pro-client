@@ -130,6 +130,18 @@ describe("driver.run", function()
     assert.is_true(log.steps[1].sticky)
   end)
 
+  -- 40_44_Riverglades: K Scaldaron|AVAILABLE|95935|L|271612 1|S!US| has no QID (AVAILABLE
+  -- only gates it); looting the head is what shows the item-started accept that follows.
+  it("performs a shown sticky loot row that has no QID", function()
+    local steps = {
+      { action = "K", name = "Scaldaron", sticky = true, tags = { lootitem = "271612 1", available = "95935" } },
+      { action = "R", name = "walk" },
+    }
+    local log, E = drive(one_guide(steps), { G1 = { nil, { complete = { 2 } } } })
+    assert.same({ "G1:1", "G1:2", "G1:3" }, E.acted)
+    assert.is_true(log.steps[1].sticky)
+  end)
+
   it("performs a sticky row at most once even when it stays shown", function()
     local steps = {
       { action = "C", name = "Kill boars", qids = { 183 }, sticky = true },
