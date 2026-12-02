@@ -400,7 +400,7 @@ describe("hwc run: filters and paths", function()
     local root = fixture()
     local code, _, err, calls, outdir = play(dw("--exclude", "*", "--include", "*b.lua"), { root = root })
     assert.equal(0, code, err)
-    assert.same({ GB = true }, calls[1].opts.included)
+    assert.is_nil(calls[1].opts.included)
     assert.same({ "GB" }, calls[1].opts.order)
     assert.equal(root, calls[1].cfg.addon_path)
     local hd = read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header
@@ -412,7 +412,6 @@ describe("hwc run: filters and paths", function()
     local code, _, err, calls, outdir = play(dw("--include", "*b.lua", "--include", "*a.lua"))
     assert.equal(0, code, err)
     assert.same({ "GB", "GA" }, calls[1].opts.order)
-    assert.same({ GA = true, GB = true }, calls[1].opts.included)
     local hd = read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header
     assert.same({ { kind = "include", pattern = "*b.lua" }, { kind = "include", pattern = "*a.lua" } }, hd.filters)
   end)
@@ -449,12 +448,23 @@ describe("hwc run: filters and paths", function()
     assert.same({ "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
   end)
 
+  it("header lists unplayed listed guides in --include order, not TOC order", function()
+    local root = fixture()
+    h.write(root .. "/WoWPro_Leveling/WoWPro_Leveling.toc",
+      "## Title: x\nForever/Alliance/a.lua\nForever/Alliance/b.lua\nForever/Alliance/c.lua\n")
+    h.write(root .. "/WoWPro_Leveling/Forever/Alliance/c.lua", "WoWPro:RegisterGuide('GC', 'Leveling')\n")
+    local code, _, err, _, outdir = play(dw("--include", "*c.lua", "--include", "*b.lua", "--include", "*a.lua"),
+      { root = root, played = function() return { "GC" } end })
+    assert.equal(0, code, err)
+    assert.same({ "GB", "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
+  end)
+
   it("a ./ pattern resolves from the starting folder", function()
     local root = fixture()
     local code, _, err, calls = play(dw("--exclude", "*", "--include", "./b.lua"),
       { env = env_at(root .. "/WoWPro_Leveling/Forever/Alliance") })
     assert.equal(0, code, err)
-    assert.same({ GB = true }, calls[1].opts.included)
+    assert.same({ "GB" }, calls[1].opts.order)
     assert.equal(root, calls[1].cfg.addon_path)
   end)
 

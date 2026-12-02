@@ -55,6 +55,7 @@ plays for either faction (the engine's own rule, `WoWPro_GuideRegistry.lua`).
 
 - The run log records each click in `clicks` (gids, in order). No jump is recorded.
 - The stem keeps `-filtered`; the header keeps `filters` and `played`.
-  `unreached` lists a listed guide the run never played (a click that failed).
+  `unreached` lists the listed guides the run never played (a click that
+  failed stops the run, so later ones too), in `--include` order.
 - Breaking: `--include` no longer combines with `--exclude` by last-match-wins,
   and an `--include` matching several files is an error.

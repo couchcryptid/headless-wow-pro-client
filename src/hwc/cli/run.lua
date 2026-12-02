@@ -130,9 +130,9 @@ end
 -- keep. At most one --exclude. With --include the run plays the guides they
 -- name, one each (one_guide), in the order given; with only an --exclude it
 -- walks the race's chain and jumps over what the exclude matches. Returns nil
--- when no filter is given, the selection { filters, guides (the TOC's),
--- included ({ [gid] = true }), order ({ gid... } from the --include flags, or
--- nil) }, or false and a usage message. Raises (exit 1) when the Leveling TOC
+-- when no filter is given, the selection { filters, guides (the TOC's), and
+-- either order ({ gid... } from the --include flags) or included ({ [gid] =
+-- true }, an --exclude alone) }, or false and a usage message. Raises (exit 1) when the Leveling TOC
 -- cannot be read.
 local function select_guides(opts, root, start)
   if #opts.filters == 0 then return nil end
@@ -156,17 +156,17 @@ local function select_guides(opts, root, start)
     if not seen[g.rel] then seen[g.rel] = true; files[#files + 1] = g.rel end
   end
   if #includes > 0 then
-    local order, included = {}, {}
+    local order, listed = {}, {}
     for _, include in ipairs(includes) do
       local gid, gerr = one_guide(opts, include, guides, files)
       if not gid then return false, gerr end
-      if included[gid] then
+      if listed[gid] then
         return false, string.format('--include "%s" names %s again; list each guide once', include.raw, gid)
       end
-      included[gid] = true
+      listed[gid] = true
       order[#order + 1] = gid
     end
-    return { filters = opts.filters, guides = guides, included = included, order = order }
+    return { filters = opts.filters, guides = guides, order = order }
   end
   local set = filters.select(files, list)
   local included, any = {}, false
