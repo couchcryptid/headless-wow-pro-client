@@ -1,5 +1,8 @@
 {"quests": {
   "1001": {"source": "fixture hand check", "objectives": [{"kind": "item", "id": 5001, "count": 4}]},
   "1004": {"source": "fixture hand check", "objectives": [{"kind": "npc", "id": 9999, "count": 2}]},
-  "1012": {"source": "fixture hand check", "objectives": [{"kind": "item", "id": 5001, "count": 5}]}
+  "1012": {"source": "fixture hand check", "objectives": [{"kind": "item", "id": 5001, "count": 5}]},
+  "1018": {"source": "fixture hand check", "objectives": [{"kind": "npc", "id": 2003, "count": 4}]},
+  "1014": {"source": "fixture: removed in Forever", "objectives": [{"kind": "item", "id": 5002, "count": 0}]},
+  "1016": {"source": "fixture: removed in Forever", "objectives": [{"kind": "item", "id": 5002, "count": 0}, {"kind": "item", "id": 5020, "count": 0}, {"kind": "item", "id": 9998, "count": 0}]}
 }}

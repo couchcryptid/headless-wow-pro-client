@@ -132,7 +132,8 @@ describe("catalog (fixtures)", function()
   it("rejects a counts entry without a source or with a bad count", function()
     for _, body in ipairs({
       '{"quests": {"1001": {"objectives": [{"kind": "item", "id": 5001, "count": 4}]}}}',
-      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": 0}]}}}',
+      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": -1}]}}}',
+      '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "item", "id": 5001, "count": 1.5}]}}}',
       '{"quests": {"1001": {"source": "x", "objectives": [{"kind": "spell", "id": 5001, "count": 2}]}}}',
       '{"quests": {"1001": {"source": "x", "objectives": []}}}',
     }) do
@@ -142,6 +143,44 @@ describe("catalog (fixtures)", function()
       assert.is_false(ok, body)
       assert.matches("quest 1001", err)
     end
+  end)
+
+  it("drops an objective the counts file marks absent (count 0) and renumbers the rest", function()
+    local q = cat:quest(1014)
+    assert.are.equal(1, #q.objectives)
+    assert.are.same({ 5001 }, q.objectives[1].ids)
+    assert.are.equal(3, q.objectives[1].count)
+    assert.are.equal("verified", q.confidence)
+    assert.is_true(has_note(q, "item 5002 removed: not in Forever per the counts file (fixture: removed in Forever)"))
+  end)
+
+  it("drops two adjacent count-0 objectives and notes a count-0 entry that matches nothing", function()
+    local q = cat:quest(1016)
+    assert.are.equal(1, #q.objectives)
+    assert.are.same({ 5001 }, q.objectives[1].ids)
+    assert.is_true(has_note(q, "item 5020 removed: not in Forever per the counts file"))
+    assert.is_true(has_note(q, "counts file: item 9998 matches no objective of this quest"))
+  end)
+
+  it("labels a kill-credit objective with its credit NPC and group size, keeping its text", function()
+    local o = cat:quest(1015).objectives[1]
+    assert.are.same({ npc = 2003, npcs = 2 }, o.credit)
+    assert.are.equal("Fixture Boss", o.text)
+    assert.are.same({ 2001, 2003 }, o.ids)
+    assert.are.equal("npc", o.kind)
+    assert.is_nil(cat:quest(1013).objectives[1].credit)
+  end)
+
+  it("keeps a kill-credit objective with no NPC list, as a credit for 0 NPCs", function()
+    local o = cat:quest(1017).objectives[1]
+    assert.are.same({}, o.ids)
+    assert.are.same({ npc = 2003, npcs = 0 }, o.credit)
+  end)
+
+  it("matches a counts entry by a kill-credit objective's credit NPC, even outside its group", function()
+    local o = cat:quest(1018).objectives[1]
+    assert.are.equal(4, o.count)
+    assert.are.equal("counts file", o.count_from)
   end)
 
   it("marks a QuestieDB objective with no count in the text or counts file as assumed", function()
