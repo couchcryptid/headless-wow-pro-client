@@ -335,17 +335,18 @@ local function perform_accept(ctx, step, out)
   end
 end
 
+-- Credits the kill XP of an objective (drop kills for items); returns levels, elite.
+local function credit_kills(ctx, objective, quest)
+  local w = ctx.world
+  local k = w.catalog and kills.objective_kills(w.catalog, objective, quest)
+  if not k then return 0, false end
+  local _, levels = kills.credit(w.player, k, (ctx.cfg and ctx.cfg.party_size) or 1)
+  return levels, k.elite
+end
+
 -- Credits one objective's progress delta: kill XP (drop kills for items) and the items.
 local function credit_objective(ctx, out, quest, obj, delta)
-  local w = ctx.world
-  local party = (ctx.cfg and ctx.cfg.party_size) or 1
-  local partial = { kind = obj.kind, ids = obj.ids, count = delta }
-  local k = w.catalog and kills.objective_kills(w.catalog, partial, quest)
-  local levels, elite = 0, false
-  if k then
-    local _, l = kills.credit(w.player, k, party)
-    levels, elite = l, k.elite
-  end
+  local levels, elite = credit_kills(ctx, { kind = obj.kind, ids = obj.ids, count = delta }, quest)
   local items = false
   if obj.kind == "item" and obj.ids and obj.ids[1] then
     add_item(ctx, out, obj.ids[1], delta)
@@ -444,6 +445,23 @@ local function perform_objectives(ctx, step, out)
 
   fire(ctx, out, "QUEST_LOG_UPDATE")
   if items_changed then fire(ctx, out, "BAG_UPDATE", 0) end
+  after_levels(ctx, out.levels)
+end
+
+-- A C/K with no quest (AVAILABLE only gates it: Riverglades K Scaldaron|AVAILABLE|95935|
+-- L|271612 1|S!US|) has its L tag as its work. apply_item_tag adds the items; this
+-- credits the drop kills for the ones still short first, as credit_objective does for an
+-- item objective. Without it the quest's own C step later finds the items held and
+-- credits no kills either.
+local function credit_loot_kills(ctx, step, out)
+  for _, it in ipairs(parse_loot(step.tags and step.tags.lootitem)) do
+    local need = it.n - ctx.world.player:item_count(it.id)
+    if need > 0 then
+      local levels, elite = credit_kills(ctx, { kind = "item", ids = { it.id }, count = need })
+      out.levels = out.levels + levels
+      out.elite = out.elite or elite
+    end
+  end
   after_levels(ctx, out.levels)
 end
 
@@ -885,6 +903,7 @@ function actions.perform(ctx, step)
   if quest_handler then
     if #qids == 0 then
       out.reason = "no-qid"
+      if step.action == "C" or step.action == "K" then credit_loot_kills(ctx, step, out) end
     else
       quest_handler(ctx, step, out)
     end

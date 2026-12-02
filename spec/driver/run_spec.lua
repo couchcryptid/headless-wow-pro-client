@@ -142,6 +142,17 @@ describe("driver.run", function()
     assert.is_true(log.steps[1].sticky)
   end)
 
+  it("performs a sticky loot row with no QID at most once even when it stays shown", function()
+    local steps = {
+      { action = "K", name = "Scaldaron", sticky = true, tags = { lootitem = "271612 1" } },
+      { action = "R", name = "walk" },
+      { action = "R", name = "walk more" },
+    }
+    local log, E = drive(one_guide(steps), { G1 = { nil, { complete = { 2 } }, { complete = { 3 } } } })
+    assert.same({ "G1:1", "G1:2", "G1:3", "G1:4" }, E.acted)
+    assert.same({}, signals(log, "did-not-advance"))
+  end)
+
   it("performs a sticky row at most once even when it stays shown", function()
     local steps = {
       { action = "C", name = "Kill boars", qids = { 183 }, sticky = true },
