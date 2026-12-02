@@ -162,6 +162,15 @@ describe("catalog (fixtures)", function()
     assert.is_true(has_note(q, "counts file: item 9998 matches no objective of this quest"))
   end)
 
+  it("labels a kill-credit objective with its credit NPC and group size, keeping its text", function()
+    local o = cat:quest(1015).objectives[1]
+    assert.are.same({ npc = 2003, npcs = 2 }, o.credit)
+    assert.are.equal("Fixture Boss", o.text)
+    assert.are.same({ 2001, 2003 }, o.ids)
+    assert.are.equal("npc", o.kind)
+    assert.is_nil(cat:quest(1013).objectives[1].credit)
+  end)
+
   it("marks a QuestieDB objective with no count in the text or counts file as assumed", function()
     local q = cat:quest(1004)
     assert.are.equal(1, q.objectives[1].count)

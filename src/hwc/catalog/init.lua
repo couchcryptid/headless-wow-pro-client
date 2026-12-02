@@ -228,8 +228,11 @@ local function questie_objectives(self, ob)
   for _, e in ipairs(ob[4] and { ob[4] } or {}) do
     out[#out + 1] = { kind = "other", ids = {}, count = 1, count_assumed = true, text = "Reputation " .. tostring(e[1]) .. " " .. tostring(e[2]) }
   end
+  -- credit labels a kill-credit objective: with no QuestieDB text, its text is only the
+  -- credit NPC's name, which reads like one named NPC (94489: 7 druids healed).
   for _, e in ipairs(ob[5] or {}) do
-    out[#out + 1] = { kind = "npc", ids = copy_array(e[1]), count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]) }
+    out[#out + 1] = { kind = "npc", ids = copy_array(e[1]), count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]),
+      credit = { npc = e[2], npcs = #e[1] } }
   end
   for _, e in ipairs(ob[6] or {}) do
     out[#out + 1] = { kind = "other", ids = {}, count = 1, count_assumed = true, text = e[2] or ("Spell " .. tostring(e[1])) }

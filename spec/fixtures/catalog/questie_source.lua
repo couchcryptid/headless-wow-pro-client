@@ -47,6 +47,9 @@ QUESTS[1012] = { name = "Fixture Text Overridden", requiredLevel = 1, questLevel
 QUESTS[1014] = { name = "Fixture Removed Objective", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5001, "Fixture Pelt" } } },
   objectivesText = { "Bring 3 Fixture Pelts and Fixture Fang." } }
+-- A kill-credit objective (QuestieDB group 5: { {npc ids}, credit npc, text? }) with no text.
+QUESTS[1015] = { name = "Fixture Kill Credit", requiredLevel = 1, questLevel = 5,
+  objectives = { nil, nil, nil, nil, { { { 2001, 2003 }, 2003 } } } }
 QUESTS[1016] = { name = "Fixture Two Removed", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5020, "Fixture Note" }, { 5001, "Fixture Pelt" } } },
   objectivesText = { "Bring 3 Fixture Pelts." } }
