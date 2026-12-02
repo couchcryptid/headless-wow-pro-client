@@ -180,6 +180,33 @@ function Frame:GetFont()
   if not f then return nil end
   return unpack(f, 1, f.n)
 end
+-- Fonts of the templates the addon passes to CreateFontString, from the
+-- Forever client UI (Gethe/wow-ui-source, branch forever @ d9c22e32cb):
+-- Blizzard_Fonts_Shared/Shared/FontStyles.xml names each template's base
+-- font and Fonts.xml gives its file and height. None sets an outline.
+local FRIZ = "Fonts\\FRIZQT__.TTF"
+local TEMPLATE_FONTS = {
+  GameFontNormal = { FRIZ, 12, "" },         -- SystemFont_Shadow_Med1
+  GameFontHighlight = { FRIZ, 12, "" },      -- inherits GameFontNormal
+  GameFontWhite = { FRIZ, 12, "" },          -- GameFontBlack -> SystemFont_Med1
+  GameFontNormalSmall = { FRIZ, 10, "" },    -- SystemFont_Shadow_Small
+  GameFontHighlightSmall = { FRIZ, 10, "" }, -- inherits GameFontNormalSmall
+  GameFontNormalLarge = { FRIZ, 16, "" },    -- SystemFont_Shadow_Large
+  GameFontHighlightLarge = { FRIZ, 16, "" }, -- inherits GameFontNormalLarge
+}
+
+-- In the client a font string made from a font template has that font at
+-- once; one made without a template has none until SetFont/SetFontObject.
+-- WoWPro_Widgets.lua:92 makes each row's step from "GameFontHighlight", and
+-- WoWPro_RowUpdate.lua:31-32 does math.min(20, size) on it, reached from
+-- CustomizeFrames (WoWPro_Frames.lua:874) before RowFontSet (:875) runs.
+function Frame:CreateFontString(name, _layer, template)
+  local fs = new_frame(self._s.owner, "FontString", name, self)
+  local font = template and TEMPLATE_FONTS[template]
+  if font then fs:SetFont(font[1], font[2], font[3]) end
+  return fs
+end
+
 function Frame:SetTextColor(r, g, b, a) self._s.color = { r, g, b, a or 1 }; return self end
 function Frame:GetTextColor()
   local c = self._s.color or { 1, 1, 1, 1 }

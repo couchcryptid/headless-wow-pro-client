@@ -166,6 +166,20 @@ describe("frames", function()
     assert.is_false(f:IsMouseOver())
   end)
 
+  -- WoWPro_Widgets.lua:92 creates the step with "GameFontHighlight", and
+  -- WoWPro_RowUpdate.lua:32 reads its size before RowFontSet sets one.
+  it("gives a font string its template's font, and none without a template", function()
+    local p = F:create("Frame")
+    local step = p:CreateFontString(nil, nil, "GameFontHighlight")
+    assert.same({ "Fonts\\FRIZQT__.TTF", 12, "" }, { step:GetFont() })
+    assert.equal(10, select(2, p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall"):GetFont()))
+    assert.equal(16, select(2, p:CreateFontString(nil, nil, "GameFontHighlightLarge"):GetFont()))
+    assert.equal(p, step:GetParent())
+    step:SetFont("F", 14, ""); assert.same({ "F", 14, "" }, { step:GetFont() })
+    assert.is_nil(p:CreateFontString():GetFont())
+    assert.is_nil(p:CreateFontString(nil, nil, "NoSuchFont"):GetFont())
+  end)
+
   it("unknown getters return nil and are reported once", function()
     local misses = {}
     local G = frames.new(c, nil, function(name) misses[#misses + 1] = name end)
