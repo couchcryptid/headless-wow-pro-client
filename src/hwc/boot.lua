@@ -208,6 +208,10 @@ function M.run(cfg)
   -- DebugLevel 0 keeps ';' lines out of the steps. OnInitialize creates the rest.
   env.WoWProData = nil
   env.WoWProCharDB = { DebugLevel = 0 }
+  -- hwc run --enable-dungeons turns off Skip Dungeon Quests. Its saved name is
+  -- inverted: EnableDungeons = true means skip (WoWPro_Broker.lua:2585). A saved
+  -- false survives OnInitialize, which only defaults a nil (WoWPro.lua:559).
+  if cfg.enable_dungeons then env.WoWProCharDB.EnableDungeons = false end
   phase("after_saved_variables")
   fire("ADDON_LOADED", "WoWPro")
   phase("after_addon_loaded_wowpro")

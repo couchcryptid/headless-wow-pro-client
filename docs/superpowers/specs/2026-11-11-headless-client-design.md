@@ -66,6 +66,7 @@ Today the only way to check a WoW-Pro guide fix is to level an alt in the game c
   - **Faithful default:** with the default `EnableDungeons = true`, the engine auto-completes every `|DUNGEON|` accept ("No optional Dungeon quests desired", `WoWPro_Broker.lua:2588–2592`). The condition isn't inverted: `EnableDungeons` is saved under that name, but the options panel labels it "Skip Dungeon Quests" (`WoWPro_Config.lua:1179`).
   - **In the report (2026-11-12):** the skipped accepts are expected for this client, so they are not findings. The RunLog records the setting (`skip_dungeons`) and each skipped accept (`dungeon_skips`), and "About this run" states the setting and the count.
   - **The client reproduces it.** It becomes one engine-bug finding, with the hidden accepts (9 in `19_25_Alliance`, 2 in `12_20_Darkshore`) linked under it.
+  - **2026-12-02:** `hwc run --enable-dungeons` now turns the setting off; see `2026-12-02-enable-dungeons-flag-design.md`. Dungeon runs and instance XP are still deferred.
   - **Deferred to routing and rank work:**
     - **Trigger:** a dungeon run happens at the guide's note level or a little above, before the lowest-level quest in the bundle turns grey.
     - **XP:** a five-person full clear (elite ×2, ×1.4 ÷ 5 per member).

@@ -49,7 +49,7 @@ end
 local decl = {
   name = "run",
   summary = "Play one character along the guide chain; write findings and its run log",
-  usage = "--race RACE --class CLASS [--professions LIST] [--starting-level N] [options]",
+  usage = "--race RACE --class CLASS [--professions LIST] [--starting-level N] [--enable-dungeons] [options]",
   description = "Play one character along the guide chain; write findings and its run log.\n"
     .. "Run it from a WoW-Pro folder (the one holding WoWPro/WoWPro.toc) or below it.",
   needs_folder = true,
@@ -64,6 +64,8 @@ local decl = {
       help = "What the character knows from the start, e.g. herbalism,skinning.", see = "hwc list professions" },
     { name = "starting-level", metavar = "N", validate = valid_level, default_text = "1",
       help = "Level the character starts at, 1 to 60." },
+    { name = "enable-dungeons", flag = true,
+      help = "Take the guide's dungeon quests (turns off WoW-Pro's Skip Dungeon Quests)." },
     { name = "include", metavar = "PATTERN", filter = true, help = "Play this one guide file (a glob matching one); repeatable, played in order." },
     { name = "exclude", metavar = "PATTERN", filter = true, help = "Jump over the guide files this glob matches." },
     { name = "date", metavar = "D", validate = valid_date, default_text = "today", help = "Findings date, YYYY-MM-DD." },
@@ -74,6 +76,8 @@ local decl = {
   notes = {
     "--starting-level sets the level the character enters its first guide with. Without it,\n"
       .. "a run whose filters skip the start guide is raised to the first included guide's start level.",
+    "--enable-dungeons turns off WoW-Pro's Skip Dungeon Quests option (saved as EnableDungeons, where\n"
+      .. "true means skip). hwc plays the dungeon steps like any other: no dungeon run, no instance XP.",
     "--professions takes at most two primary professions. Cooking can't be named:\n"
       .. "every character learns it from the guide (Camping 101: Cooking).",
     'See README "Choosing guides" for the filter rules.',
@@ -239,6 +243,7 @@ local function play(ctx)
   local cfg = config.load({
     addon_path = ctx.root, race = opts.race, class = opts.class,
     professions = professions.skills(list), starting_level = opts["starting-level"],
+    enable_dungeons = opts["enable-dungeons"],
     -- Resolved once, so the run reads one QuestieDB version throughout.
     catalog = { questie_dir = config.default_questie_dir() },
   })
