@@ -64,8 +64,8 @@ local decl = {
       help = "What the character knows from the start, e.g. herbalism,skinning.", see = "hwc list professions" },
     { name = "starting-level", metavar = "N", validate = valid_level, default_text = "1",
       help = "Level the character starts at, 1 to 60." },
-    { name = "include", metavar = "PATTERN", filter = true, help = "Glob on guide paths; repeatable, last match wins." },
-    { name = "exclude", metavar = "PATTERN", filter = true, help = "Glob on guide paths; repeatable, last match wins." },
+    { name = "include", metavar = "PATTERN", filter = true, help = "Play this one guide file (a glob matching one); repeatable, played in order." },
+    { name = "exclude", metavar = "PATTERN", filter = true, help = "Jump over the guide files this glob matches." },
     { name = "date", metavar = "D", validate = valid_date, default_text = "today", help = "Findings date, YYYY-MM-DD." },
     { name = "out", metavar = "DIR", validate = non_empty("out"), default_text = "~/.hwc/findings", help = "Findings directory." },
     { name = "relative-to", metavar = "DIR", validate = non_empty("relative-to"), default_text = "current directory",
@@ -89,32 +89,86 @@ local decl = {
 
 local function strip(msg) return (tostring(msg):gsub("^hwc: ", "")) end
 
+-- The one guide an --include names (design 2026-12-02-include-guide-list):
+-- its pattern must match exactly one guide file, and that file must register
+-- exactly one guide the character's faction can load (its own, Neutral, or none
+-- given). Returns the gid, or nil and a usage message.
+local function one_guide(opts, include, guides, files)
+  local match = require("hwc.filters").compile(include.pattern)
+  local matched = {}
+  for _, rel in ipairs(files) do
+    if match(rel) then matched[#matched + 1] = rel end
+  end
+  if #matched == 0 then return nil, '--include "' .. include.raw .. '" matches no guide' end
+  if #matched > 1 then
+    return nil, string.format('--include "%s" matches %d guide files: %s; name one file', include.raw, #matched,
+      table.concat(matched, ", "))
+  end
+  local guide_source = require("hwc.driver.guide_source")
+  local faction = Player.RACES[opts.race].faction
+  local mine, seen, other = {}, {}, nil
+  for _, g in ipairs(guides) do
+    if g.rel == matched[1] then
+      if guide_source.loads_for(g.faction, faction) then
+        if not seen[g.gid] then seen[g.gid] = true; mine[#mine + 1] = g.gid end
+      else
+        other = g.faction
+      end
+    end
+  end
+  if #mine == 0 then
+    return nil, string.format('--include "%s" is a %s guide; a %s is %s', include.raw, other, opts.race, faction)
+  end
+  if #mine > 1 then
+    return nil, string.format('--include "%s" registers several guides (%s); hwc plays one', include.raw,
+      table.concat(mine, ", "))
+  end
+  return mine[1]
+end
+
 -- Resolves opts.filters against the WoW-Pro folder and selects the guides they
--- keep. Returns nil when no filter is given, the selection { filters, guides
--- (the TOC's), included ({ [gid] = true }) }, or false and a usage message for a
--- bad pattern, an --include matching no guide, or no guide left. Raises (exit 1)
--- when the Leveling TOC cannot be read.
+-- keep. At most one --exclude. With --include the run plays the guides they
+-- name, one each (one_guide), in the order given; with only an --exclude it
+-- walks the race's chain and jumps over what the exclude matches. Returns nil
+-- when no filter is given, the selection { filters, guides (the TOC's),
+-- included ({ [gid] = true }), order ({ gid... } from the --include flags, or
+-- nil) }, or false and a usage message. Raises (exit 1) when the Leveling TOC
+-- cannot be read.
 local function select_guides(opts, root, start)
   if #opts.filters == 0 then return nil end
   local filters = require("hwc.filters")
-  local list = {}
+  local excludes = 0
+  for _, f in ipairs(opts.filters) do
+    if f.kind == "exclude" then excludes = excludes + 1 end
+  end
+  if excludes > 1 then return false, "--exclude can be given once" end
+  local list, includes = {}, {}
   for i, f in ipairs(opts.filters) do
     local pattern, rerr = filters.resolve(f.raw, root, start)
     if not pattern then return false, strip(rerr) end
     f.pattern = pattern
     list[i] = { kind = f.kind, pattern = pattern, raw = f.raw }
+    if f.kind == "include" then includes[#includes + 1] = list[i] end
   end
   local guides = require("hwc.driver.guide_source").toc_guides(root)
   local files, seen = {}, {}
   for _, g in ipairs(guides) do
     if not seen[g.rel] then seen[g.rel] = true; files[#files + 1] = g.rel end
   end
-  local set, unmatched = filters.select(files, list)
-  if #unmatched > 0 then
-    local msgs = {}
-    for i, raw in ipairs(unmatched) do msgs[i] = '--include "' .. raw .. '" matches no guide' end
-    return false, table.concat(msgs, "; ")
+  if #includes > 0 then
+    local order, included = {}, {}
+    for _, include in ipairs(includes) do
+      local gid, gerr = one_guide(opts, include, guides, files)
+      if not gid then return false, gerr end
+      if included[gid] then
+        return false, string.format('--include "%s" names %s again; list each guide once', include.raw, gid)
+      end
+      included[gid] = true
+      order[#order + 1] = gid
+    end
+    return { filters = opts.filters, guides = guides, included = included, order = order }
   end
+  local set = filters.select(files, list)
   local included, any = {}, false
   for _, g in ipairs(guides) do
     if set[g.rel] then included[g.gid] = true; any = true end
@@ -195,7 +249,8 @@ local function play(ctx)
   local label = text.character(string.format("%s %s %s", opts.race, opts.class, professions.token(list)))
   local progress = new_progress(ui, label, ctx.env.clock, opts["starting-level"])
   local log = require("hwc.driver.run").character(cfg, {
-    included = selection and selection.included, on_progress = progress.event,
+    included = selection and selection.included, order = selection and selection.order,
+    on_progress = progress.event,
   })
   if selection and #(log.guides or {}) == 0 then
     ui:done()
