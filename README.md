@@ -180,6 +180,7 @@ hwc run --race Dwarf --class PRIEST --out /tmp/findings                    # one
 hwc run --race Dwarf --class WARRIOR --professions herbalism,alchemy       # with professions
 hwc run --race Dwarf --class WARRIOR --exclude "*" --include "*Dun_Morogh*" --date 2026-11-12
 hwc run --race Dwarf --class WARRIOR --starting-level 8 --exclude "*" --include "*Eastern_Kingdom*"
+hwc run --race Dwarf --class WARRIOR --enable-dungeons                     # take the guide's dungeon quests
 ```
 
 `hwc run` plays one character through the guide chain with the real engine
@@ -214,6 +215,24 @@ at a given level, including under-levelled.
   jumped guides, so prerequisite and turn-in findings in the first guides may
   come from that. When N is above 1 the report's "About this run" section
   says so.
+
+### Dungeon quests
+
+`--enable-dungeons` turns off WoW-Pro's "Skip Dungeon Quests" option for the
+run. The option is on by default, so without the flag the engine completes
+every `|DUNGEON|` accept unshown and the report counts them under "About this
+run". The addon saves the option as `EnableDungeons`, where `true` means
+*skip*; the flag sets it to `false`.
+
+With the flag the character takes those accepts and plays any other dungeon
+step the guide shows like an ordinary step. hwc doesn't run dungeons: there is
+no group and no instance XP, and "About this run" says so. Most leveling guides
+only pick dungeon quests up, so expect them among the quests left in the log or
+not turned in.
+
+```sh
+hwc run --race Dwarf --class WARRIOR --enable-dungeons
+```
 
 ### Professions
 
@@ -501,7 +520,7 @@ worktree or the pinned catalog is absent.
 |---|---|---|
 | #3535 Camping 101: Cooking prereq gates | `never-shown-accept` for Tools for Steelgrill (400), Flintfire's Shipment (98321), Farsen's Watch (96392) in `01_12_Dun_Morogh.lua` | absent on `fix/forever-prereq-gates` |
 | #3554 U step gated on its `L` result | the `U` step for QID 1016 with `U\|5456` (`19_25_Alliance.lua:447`) is never shown | shown on `fix/u-step-loot-result` |
-| Dungeons | `19_25_Alliance.lua` `DUNGEON` accepts are in the RunLog's `dungeon_skips` and none is a finding | n/a |
+| Dungeons | `19_25_Alliance.lua` `DUNGEON` accepts are in the RunLog's `dungeon_skips` and none is a finding; with `--enable-dungeons` there are no `dungeon_skips` and the accepts are taken | n/a |
 | Harness completeness | zero harness `lua-error` findings in the full run | n/a |
 
 The spec prints what it doesn't assert: each Red why, the `never-shown-accept`

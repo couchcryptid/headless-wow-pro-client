@@ -67,7 +67,7 @@ Do these in order every time, including for a one-line fix. Run them again on la
 2. **`driver/actions.lua` (≈900 lines).** It mixes action handlers, tag parsers (`L`, `QO`, coordinates and zones) and the tags any step can carry (`apply_item_tag`, LVL grinds, training). Whether a step is refused or still acted on (`no-qid` vs `refused`) decides which tag effects run.
 3. **Data provenance.** Forever is not Classic. The XP table has one row verified for Forever (level 29). Objective counts have no machine source: text plus in-game captures only. Label facts taken from Classic as unverified.
 
-**Next Mechanical Step:** Run the before-push checklist above on PR #23 (`fix/sticky-loot-without-qid`); it was pushed before this rule existed.
+**Next Mechanical Step:** Design the simulated dungeon run (group clear, split elite XP, a dungeon's quests in one visit). It builds on `hwc run --enable-dungeons`, which only turns off WoW-Pro's Skip Dungeon Quests and plays dungeon steps like any other (`docs/superpowers/specs/2026-12-02-enable-dungeons-flag-design.md`).
 
 **Uncertainty Budget:**
 - XP rows other than level 29 are unverified for Forever.
