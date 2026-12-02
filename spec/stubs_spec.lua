@@ -339,6 +339,23 @@ describe("stubs", function()
     assert.equal(0, select("#", env.GetProfessions()))
   end)
 
+  -- Client StaticPopup.lua (Gethe/wow-ui-source, forever): Show returns the
+  -- shown dialog, Visible returns its name and frame, Hide runs OnHide.
+  -- WoWPro_QuestReport.lua:36-40 re-queues its prompt unless one is visible.
+  it("keeps shown popups visible until hidden, as the client does", function()
+    local hidden = {}
+    env.StaticPopupDialogs.OPT_IN = { OnHide = function(dialog) hidden[#hidden + 1] = dialog.which end }
+    assert.is_nil(env.StaticPopup_Visible("OPT_IN"))
+    local dialog = env.StaticPopup_Show("OPT_IN", nil, nil, "d")
+    assert.equal("OPT_IN", dialog.which); assert.equal("d", dialog.data)
+    assert.same({ "StaticPopup1", dialog }, { env.StaticPopup_Visible("OPT_IN") })
+    assert.equal(dialog, env.StaticPopup_Show("OPT_IN"))
+    env.StaticPopup_Hide("OPT_IN")
+    assert.is_nil(env.StaticPopup_Visible("OPT_IN"))
+    assert.same({ "OPT_IN" }, hidden)
+    assert.has_error(function() env.StaticPopup_Show("NO_SUCH") end, "Dialog NO_SUCH does not exist.")
+  end)
+
   it("knows the starting maps and records popups and super-tracking", function()
     assert.same({ mapID = 1426, name = "Dun Morogh", mapType = 3, parentMapID = 1415 }, env.C_Map.GetMapInfo(1426))
     -- every race's start zone and its continent, Horde as well as Alliance
@@ -350,6 +367,7 @@ describe("stubs", function()
       assert.same({ mapID = id, name = m[1], mapType = m[2], parentMapID = m[3] }, env.C_Map.GetMapInfo(id))
     end
     assert.is_nil(env.C_Map.GetMapInfo(99999))
+    env.StaticPopupDialogs.WOWPRO_MISSING_ARROW = {}
     env.StaticPopup_Show("WOWPRO_MISSING_ARROW")
     assert.same({ "WOWPRO_MISSING_ARROW" }, sb.popups)
     env.C_SuperTrack.SetSuperTrackedQuestID(179)
