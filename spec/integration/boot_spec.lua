@@ -134,9 +134,10 @@ describe("boot", function()
     assert.is_true(seen.leveling_absent)
   end)
 
+  -- An explicit false is the same as leaving it out (config.load drops it).
   it("leaves Skip Dungeon Quests at the addon's default without enable_dungeons", function()
     local config = require("hwc.config")
-    local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR" })
+    local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR", enable_dungeons = false })
     local saved
     cfg.on_phase = function(name, sb)
       if name == "after_saved_variables" then saved = rawget(sb.env, "WoWProCharDB").EnableDungeons end

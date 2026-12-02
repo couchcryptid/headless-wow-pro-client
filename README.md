@@ -220,8 +220,8 @@ at a given level, including under-levelled.
 
 `--enable-dungeons` turns off WoW-Pro's "Skip Dungeon Quests" option for the
 run. The option is on by default, so without the flag the engine completes
-every `|DUNGEON|` accept unshown and the report counts them under "About this
-run". The addon saves the option as `EnableDungeons`, where `true` means
+every `|DUNGEON|`-tagged step unshown (most are accepts) and the report counts
+the accepts under "About this run". The addon saves the option as `EnableDungeons`, where `true` means
 *skip*; the flag sets it to `false`.
 
 With the flag the character takes those accepts and plays any other dungeon

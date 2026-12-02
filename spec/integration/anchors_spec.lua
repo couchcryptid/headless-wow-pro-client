@@ -440,6 +440,8 @@ describe("anchor: dungeon accepts and harness completeness on main #slow", funct
     print(string.format("dungeons on: %d of %d skipped 19_25 accepts taken: %s",
       #names, skipped, table.concat(names, "; ")))
     assert.is_true(#names > 0)
+    -- The run still plays to the end of the anchor guides, as the default run does.
+    assert.equal(off.log.stop.reason, on.log.stop.reason)
     assert.equal(0, count_signal(on, "lua-error"))
   end)
 
