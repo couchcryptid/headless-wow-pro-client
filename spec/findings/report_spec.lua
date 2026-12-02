@@ -255,13 +255,21 @@ describe("labels and notes for wording the markdown carried", function()
     assert.is_nil(report.skipped_races_note({}))
   end)
 
+  it("says what a starting level above 1 means, or nothing", function()
+    assert.equal("Starting level: 20 (--starting-level). The character never did the quests below it, so "
+      .. "prerequisite and turn-in findings in the first guides may come from it.", report.starting_level_note(20))
+    assert.is_nil(report.starting_level_note(1))
+    assert.is_nil(report.starting_level_note(nil))
+  end)
+
   it("puts the notes in the header", function()
     local notes = report.build({}, { rank = 3, jumped = { "GA" } }).header.notes
     assert.equal(report.rank_note(3), notes.rank)
     assert.equal(report.jumped_note({ "GA" }), notes.jumped)
     assert.is_nil(notes.dungeons)
     assert.is_nil(notes.carried)
-    for _, k in ipairs({ "filters", "played", "unreached", "skipped_races" }) do assert.is_nil(notes[k]) end
+    for _, k in ipairs({ "filters", "played", "unreached", "skipped_races", "starting_level" }) do assert.is_nil(notes[k]) end
+    assert.equal(report.starting_level_note(20), report.build({}, { starting_level = 20 }).header.notes.starting_level)
     local f = report.build({}, { filters = { { kind = "include", pattern = "X" } }, played = { "GA" },
       unreached = { "GB" }, skipped_races = { "Human" } }).header.notes
     assert.equal(report.filters_note({ { kind = "include", pattern = "X" } }), f.filters)

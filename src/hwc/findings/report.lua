@@ -163,6 +163,13 @@ function report.jumped_note(jumped)
     .. "prerequisite, turn-in and leftover-quest findings after a jump may come from it."
 end
 
+-- --starting-level above 1: the quests below it were never done, like a jump's.
+function report.starting_level_note(level)
+  if not level or level <= 1 then return nil end
+  return "Starting level: " .. level .. " (--starting-level). The character never did the quests below it, so "
+    .. "prerequisite and turn-in findings in the first guides may come from it."
+end
+
 -- WoWPro's Skip Dungeon Quests option. This client doesn't run dungeons, so the DUNGEON
 -- accepts it completes unshown are expected and stated here instead of as findings.
 function report.dungeons_note(d)
@@ -247,6 +254,7 @@ function report.notes(header, findings)
     unreached = report.unreached_note(header.unreached),
     skipped_races = report.skipped_races_note(header.skipped_races),
     jumped = report.jumped_note(header.jumped),
+    starting_level = report.starting_level_note(header.starting_level),
     dungeons = report.dungeons_note(header.dungeons),
     carried = report.carried_note(header.carried),
     rank = report.rank_note(header.rank),

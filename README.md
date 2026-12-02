@@ -179,6 +179,7 @@ cd ~/Projects/WoW-Pro-Guides
 hwc run --race Dwarf --class PRIEST --out /tmp/findings                    # one character, no professions
 hwc run --race Dwarf --class WARRIOR --professions herbalism,alchemy       # with professions
 hwc run --race Dwarf --class WARRIOR --exclude "*" --include "*Dun_Morogh*" --date 2026-11-12
+hwc run --race Dwarf --class WARRIOR --starting-level 8 --exclude "*" --include "*Eastern_Kingdom*"
 ```
 
 `hwc run` plays one character through the guide chain with the real engine
@@ -187,13 +188,32 @@ given) and writes its findings. `--race` and `--class` are required and
 case-insensitive; `hwc list` shows the valid ones. It exits 0 once the findings
 are written, whatever they contain, 1 on a harness failure and 2 on a usage
 error (a missing `--race` or `--class`, a race not in the table above, a class
-the race can't play in Forever, or a bad `--professions`).
+the race can't play in Forever, or a bad `--professions` or `--starting-level`).
 
 To play every class of a race, loop over `hwc list`:
 
 ```sh
 for c in $(hwc list classes Dwarf); do hwc run --race Dwarf --class "$c"; done
 ```
+
+### Starting level
+
+`--starting-level N` (1 to 60, default 1) is the level the character starts at,
+with no XP into it. Use it to see how a guide plays for a character who arrives
+at a given level, including under-levelled.
+
+- WoW-Pro loads the race's start guide by itself only for a new level-1
+  character (`WoWPro_Leveling.lua`: `UnitLevel` 1 and `UnitXP` under 100). Above
+  level 1 the run clicks that guide in the guide list, as a player would. It
+  uses the guide the addon names in `WoWPro.Leveling.ForeverStartGuides`, and
+  the run log records the click as `start_click`.
+- With the flag given, the character enters the first included guide at exactly
+  N, even below that guide's start level: no raise (see
+  [Choosing guides](#choosing-guides)).
+- Only the level is set. Every quest below it was never done, the same as with
+  jumped guides, so prerequisite and turn-in findings in the first guides may
+  come from that. When N is above 1 the report's "About this run" section
+  says so.
 
 ### Professions
 
@@ -247,17 +267,18 @@ adds progress detail.
 
 Files go under `--out DIR` (default `~/.hwc/findings`, created if missing, so
 runs never write into the WoW-Pro folder). The stem is
-`<date>-<Race>-<CLASS>[-<professions>][-filtered]-<hash>`, e.g.
+`<date>-<Race>-<CLASS>[-<professions>][-L<N>][-filtered]-<hash>`, e.g.
 `2026-11-18-Dwarf-WARRIOR-herbalism-skinning-3f9a2c17`, or
-`2026-11-18-Dwarf-WARRIOR-3f9a2c17` with no professions. With any filter given
-the stem gains `-filtered`.
+`2026-11-18-Dwarf-WARRIOR-3f9a2c17` with no professions. A `--starting-level`
+other than 1 adds `-L<N>` (`2026-11-18-Dwarf-WARRIOR-L20-3f9a2c17`). With any
+filter given the stem gains `-filtered`.
 
 - `DIR/<stem>.html`: the findings report, one self-contained page with the
   findings JSON embedded in it (it opens from disk and loads nothing from the
   network).
 - `DIR/<stem>.json`: the same findings as a machine-readable document (format
   2, the JSON the page embeds), which `/triage` reads.
-- `DIR/<stem>/<Race>-<CLASS>[-<professions>].json`: the run log (git-ignored).
+- `DIR/<stem>/<Race>-<CLASS>[-<professions>][-L<N>].json`: the run log (git-ignored).
 
 `<hash>` is 8 hex digits of the findings JSON: two runs with different results
 never overwrite each other, and identical findings files share a name.
@@ -408,9 +429,9 @@ that matches no guide file. An `--exclude` that matches nothing is allowed.
 
 When the chain reaches an excluded guide, the run walks forward to the next
 included guide and loads it the way a click in the guide list does. The level
-is set only when no guide has been played yet: then it is raised to that
-guide's `startlevel` through the simulated XP path. A mid-chain jump keeps the
-level earned so far. The
+is set only when no guide has been played yet and no `--starting-level` was
+given: then it is raised to that guide's `startlevel` through the simulated XP
+path. A mid-chain jump keeps the level earned so far. The
 run log records each jump. The run ends at the last line of the last included
 guide on the chain. With filters, the page's "About this run" section lists
 the filters and the guides played, and the included guides the run never

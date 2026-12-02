@@ -95,7 +95,7 @@ export interface CatalogSource {
 }
 
 /** The run facts About this run lists, each a finished sentence written by report.lua. */
-export type NoteKey = "unverified" | "filters" | "played" | "unreached" | "skipped_races" | "rank" | "dungeons" | "jumped" | "carried";
+export type NoteKey = "unverified" | "filters" | "played" | "unreached" | "skipped_races" | "rank" | "dungeons" | "starting_level" | "jumped" | "carried";
 
 export interface Header {
   addon: {
@@ -124,6 +124,8 @@ export interface Header {
   played?: string[];
   unreached?: string[];
   skipped_races?: string[];
+  /** The level the character started at (hwc run --starting-level); 1 by default. */
+  starting_level?: number;
   warnings: string[];
 }
 

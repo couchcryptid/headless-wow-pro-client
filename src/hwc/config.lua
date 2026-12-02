@@ -83,8 +83,17 @@ function M.load(tbl)
       error("hwc: unknown profession: " .. tostring(p.name), 0)
     end
   end
+  local starting_level = tbl.starting_level
+  if starting_level ~= nil then
+    local cap = require("hwc.world.xp").CAP_LEVEL
+    if type(starting_level) ~= "number" or starting_level % 1 ~= 0 or starting_level < 1 or starting_level > cap then
+      error("hwc: starting level must be a whole number from 1 to " .. cap .. ": " .. tostring(starting_level), 0)
+    end
+  end
   return {
     addon_path = addon_path,
+    -- nil: the default level 1, and the first included guide's startlevel may raise it (driver jump).
+    starting_level = starting_level,
     flavor = "Forever",
     toc_version = 16001,
     race = race,

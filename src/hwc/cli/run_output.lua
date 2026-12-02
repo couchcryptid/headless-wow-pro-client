@@ -137,6 +137,7 @@ function output.write(run)
     filters = filters,
     played = filters and played_gids(log) or nil,
     jumped = jumped_gids(log),
+    starting_level = raw.starting_level,
     unreached = sel and unreached_gids(sel, log) or nil,
     guides = report.guides({ { combo = label, guide_levels = log.guide_levels or {} } }),
     stop = reason and reason ~= "no-next-guide" and { { combo = label, reason = reason } } or nil,
