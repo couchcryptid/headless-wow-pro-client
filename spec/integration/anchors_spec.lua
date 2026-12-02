@@ -59,11 +59,12 @@ local FIXTURE_TABLES = "spec/fixtures/forever/installed"
 local NO_TABLES = config.repo_root() .. "/local/no-forever-tables-here"
 local runs = {}
 -- arrivals: a fixture first-party facts table (cfg.arrivals) in place of hwc.world.arrivals.
-local function run_of(slug, forever_dir, arrivals)
-  local key = slug .. "|" .. tostring(forever_dir) .. "|" .. tostring(arrivals)
+-- enable_dungeons: true plays the run with WoW-Pro's Skip Dungeon Quests off.
+local function run_of(slug, forever_dir, arrivals, enable_dungeons)
+  local key = slug .. "|" .. tostring(forever_dir) .. "|" .. tostring(arrivals) .. "|" .. tostring(enable_dungeons)
   if runs[key] then return runs[key] end
   local cfg = config.load({ addon_path = ROOT .. slug, race = "Dwarf", class = "WARRIOR",
-    catalog = forever_dir and { forever_dir = forever_dir } or nil })
+    catalog = forever_dir and { forever_dir = forever_dir } or nil, enable_dungeons = enable_dungeons })
   cfg.arrivals = arrivals
   local result = require("hwc.boot").run(cfg)
   local E = require("hwc.driver.engine").new(result)
@@ -417,6 +418,29 @@ describe("anchor: dungeon accepts and harness completeness on main #slow", funct
         assert.is_nil(skipped[f.file .. ":" .. f.line], "skipped dungeon accept is a finding: " .. f.name)
       end
     end
+  end)
+
+  -- --enable-dungeons: the engine no longer completes DUNGEON accepts unshown, so the
+  -- run has no dungeon skips and takes at least one accept the default run skipped.
+  it("takes the 19_25 DUNGEON accepts with dungeon quests on", function()
+    local off = run_of("main", FIXTURE_TABLES)
+    local on = run_of("main", FIXTURE_TABLES, nil, true)
+    assert.is_false(on.log.skip_dungeons)
+    assert.same({}, on.log.dungeon_skips)
+    local taken, names, skipped = {}, {}, 0
+    for _, e in ipairs(on.world.events or {}) do
+      if e.kind == "quest_accept" then taken[e.id] = true end
+    end
+    for _, d in ipairs(off.log.dungeon_skips) do
+      if d.file == ALLIANCE_19_25 then
+        skipped = skipped + 1
+        if taken[d.qid] then names[#names + 1] = d.name end
+      end
+    end
+    print(string.format("dungeons on: %d of %d skipped 19_25 accepts taken: %s",
+      #names, skipped, table.concat(names, "; ")))
+    assert.is_true(#names > 0)
+    assert.equal(0, count_signal(on, "lua-error"))
   end)
 
   -- Zero addon lua-errors too: a missing client stub raises inside an addon file, so it
