@@ -17,7 +17,7 @@
 **Phase 2: Execution (The Impact)**
 - `Skill(superpowers:executing-plans)` dispatches `Skill(superpowers:test-driven-development)` per cycle.
 - **Mechanical Fixes only**: do not allow procedural "vibes" to substitute for tests.
-- **Per-cycle interrogation**: Semgrep on changed paths; resolve before next file. (No SonarQube: it has no Lua analyzer.)
+- **Per-cycle interrogation**: `~/.luarocks/bin/luacheck .` and `~/.luarocks/bin/busted` on every cycle; resolve before next file. (No SonarQube or Semgrep: SonarQube has no Lua analyzer, and Semgrep's Lua support is experimental with almost no registry rules.)
 - **Gate failure** → `Skill(superpowers:systematic-debugging)` four-phase methodology (reproduce → isolate → hypothesize → verify) rooted on the specific finding. No fix before root cause. Back into execution, re-verify.
 - **Close** with `Skill(superpowers:verification-before-completion)` — evidence before success claims.
 
