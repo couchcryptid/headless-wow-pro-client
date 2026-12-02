@@ -163,11 +163,52 @@ function M.install(sb, cfg)
   -- WoWPro_Events.lua:415 (RegisterAddonMessagePrefix); WoWPro_Broker.lua:823 (StaticPopupDialogs)
   env.C_ChatInfo = trap(sb, "C_ChatInfo", { RegisterAddonMessagePrefix = function() return true end })
   env.StaticPopupDialogs = {}
-  -- WoWPro_Broker.lua:4853 (WOWPRO_MISSING_ARROW when no TomTom), :4872. Records the dialog name in sb.popups.
+  -- WoWPro_Broker.lua:4849 (WOWPRO_MISSING_ARROW when no TomTom), :4868, :855 (writes dialog.data);
+  -- WoWPro_QuestReport.lua:36-40 and WoWPro_Tutorial.lua:412-414 (StaticPopup_Visible); WoWPro.lua:743 (Hide).
+  -- After the client's Blizzard_StaticPopup/StaticPopup.lua (Gethe/wow-ui-source, forever @ d9c22e32cb):
+  -- Show errors on an unknown dialog, reuses a visible one of the same name, else returns a new shown
+  -- dialog; Visible returns its name and frame; Hide hides it and runs the dialog's OnHide. Nobody
+  -- clicks a button, so a shown dialog stays up until the addon hides it (an unanswered player).
+  -- Not modelled: showConditions, exclusive/cancels, the dialog frame pool limit, timeouts.
+  -- Each shown dialog name is also recorded in sb.popups.
   sb.popups = sb.popups or {}
-  env.StaticPopup_Show = function(which)
+  local shown = {}
+  local function visible(which)
+    for _, dialog in ipairs(shown) do
+      if dialog.which == which then return dialog end
+    end
+  end
+  env.StaticPopup_Show = function(which, _, _, data)
+    local info = env.StaticPopupDialogs[which]
+    if not info then error("Dialog " .. tostring(which) .. " does not exist.", 0) end
     sb.popups[#sb.popups + 1] = which
+    local dialog = visible(which)
+    if not dialog then
+      local used = {}
+      for _, d in ipairs(shown) do used[d:GetName()] = true end
+      local n = 1
+      while used["StaticPopup" .. n] do n = n + 1 end
+      dialog = frames:create("Frame", "StaticPopup" .. n)
+      shown[#shown + 1] = dialog
+    end
+    dialog.which, dialog.data = which, data
+    return dialog
+  end
+  env.StaticPopup_Visible = function(which)
+    local dialog = visible(which)
+    if dialog then return dialog:GetName(), dialog end
     return nil
+  end
+  env.StaticPopup_Hide = function(which, data)
+    for i = #shown, 1, -1 do
+      local dialog = shown[i]
+      if dialog.which == which and (not data or data == dialog.data) then
+        table.remove(shown, i)
+        dialog:Hide()
+        local info = env.StaticPopupDialogs[which]
+        if info and info.OnHide then info.OnHide(dialog, dialog.data) end
+      end
+    end
   end
 
   -- WoWPro_CurrentGuide.lua:251-257 (GetBestMapForUnit, GetPlayerMapPosition, GetRealZoneText); WoWPro_Command.lua:56 and WoWPro_AutoComplete.lua:489-490 (GetSubZoneText)
