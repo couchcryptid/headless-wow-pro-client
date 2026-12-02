@@ -130,6 +130,9 @@ function M.install(sb, cfg)
     local link = "|cffffffff|Hitem:" .. id .. "::::::::1:::::::|h[" .. it.name .. "]|h|r"
     return it.name, link, 1, 1, 0, "", "", 1, "", QUESTION_MARK_ICON, 0
   end
+  -- Since upstream 2897dcc90 (#3581) dropped the compat wrapper, the addon calls
+  -- C_Item.GetItemInfo directly (AutoComplete.lua:225-227 loot tracker, Broker.lua:859).
+  env.C_Item.GetItemInfo = env.GetItemInfo
   -- WoWPro_CompatUtil.lua:342-348 (C_Item_GetItemIconByID prefers the GetItemIcon global), called
   -- by RowUpdate.lua:529,553 and Broker.lua:1370,1438 for U/* item buttons. The icon is only a
   -- texture; catalog items get the question-mark icon, unknown ids nil (as an invalid id does).
