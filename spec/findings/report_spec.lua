@@ -201,7 +201,10 @@ describe("labels and notes for wording the markdown carried", function()
   end)
 
   it("states the dungeon setting and the accepts it skipped, or nothing", function()
-    assert.equal("Skip dungeon quests: off (WoWPro's EnableDungeons).", report.dungeons_note({ skip = false, skipped = 0 }))
+    local on = "Dungeon quests: on (--enable-dungeons; WoWPro's EnableDungeons is off). This client plays their "
+      .. "steps like any other: no dungeon run and no instance XP."
+    assert.equal(on, report.dungeons_note({ skip = false, skipped = 0 }))
+    assert.equal(on, report.dungeons_note({ skip = false }))
     assert.equal("Skip dungeon quests: on (WoWPro's EnableDungeons). This client doesn't run dungeons, so the "
       .. "1 dungeon accept WoWPro skipped isn't listed as a finding.", report.dungeons_note({ skip = true, skipped = 1 }))
     assert.equal("Skip dungeon quests: on (WoWPro's EnableDungeons). This client doesn't run dungeons, so the "

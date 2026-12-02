@@ -172,9 +172,15 @@ end
 
 -- WoWPro's Skip Dungeon Quests option. This client doesn't run dungeons, so the DUNGEON
 -- accepts it completes unshown are expected and stated here instead of as findings.
+-- With hwc run --enable-dungeons the option is off: the accepts are shown and played,
+-- so nothing is skipped.
 function report.dungeons_note(d)
   if not d or d.skip == nil then return nil end
-  local s = "Skip dungeon quests: " .. (d.skip and "on" or "off") .. " (WoWPro's EnableDungeons)"
+  if d.skip == false then
+    return "Dungeon quests: on (--enable-dungeons; WoWPro's EnableDungeons is off). This client plays their "
+      .. "steps like any other: no dungeon run and no instance XP."
+  end
+  local s = "Skip dungeon quests: on (WoWPro's EnableDungeons)"
   local n = d.skipped or 0
   if n > 0 then
     s = s .. ". This client doesn't run dungeons, so the " .. plural(n, "dungeon accept") .. " WoWPro skipped "
