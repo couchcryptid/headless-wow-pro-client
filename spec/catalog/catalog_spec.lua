@@ -171,6 +171,18 @@ describe("catalog (fixtures)", function()
     assert.is_nil(cat:quest(1013).objectives[1].credit)
   end)
 
+  it("keeps a kill-credit objective with no NPC list, as a credit for 0 NPCs", function()
+    local o = cat:quest(1017).objectives[1]
+    assert.are.same({}, o.ids)
+    assert.are.same({ npc = 2003, npcs = 0 }, o.credit)
+  end)
+
+  it("matches a counts entry by a kill-credit objective's credit NPC, even outside its group", function()
+    local o = cat:quest(1018).objectives[1]
+    assert.are.equal(4, o.count)
+    assert.are.equal("counts file", o.count_from)
+  end)
+
   it("marks a QuestieDB objective with no count in the text or counts file as assumed", function()
     local q = cat:quest(1004)
     assert.are.equal(1, q.objectives[1].count)
