@@ -64,6 +64,19 @@ describe("config.load", function()
     end
   end)
 
+  it("has dungeon quests off by default and on only for true", function()
+    assert.is_nil(config.load({}).enable_dungeons)
+    assert.is_nil(config.load({ enable_dungeons = false }).enable_dungeons)
+    assert.is_true(config.load({ enable_dungeons = true }).enable_dungeons)
+  end)
+
+  it("rejects an enable_dungeons that isn't a boolean", function()
+    for _, v in ipairs({ "true", 1, 0, "" }) do
+      assert.has_error(function() config.load({ enable_dungeons = v }) end,
+        "hwc: enable_dungeons must be true or false: " .. tostring(v))
+    end
+  end)
+
   it("defaults to no professions and keeps a professions list", function()
     local dir = fake_addon()
     assert.same({}, config.load({ addon_path = dir }).professions)

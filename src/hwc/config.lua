@@ -90,8 +90,14 @@ function M.load(tbl)
       error("hwc: starting level must be a whole number from 1 to " .. cap .. ": " .. tostring(starting_level), 0)
     end
   end
+  local enable_dungeons = tbl.enable_dungeons
+  if enable_dungeons ~= nil and type(enable_dungeons) ~= "boolean" then
+    error("hwc: enable_dungeons must be true or false: " .. tostring(enable_dungeons), 0)
+  end
   return {
     addon_path = addon_path,
+    -- true (hwc run --enable-dungeons) turns off WoW-Pro's Skip Dungeon Quests; nil keeps the addon's default.
+    enable_dungeons = enable_dungeons or nil,
     -- nil: the default level 1, and the first included guide's startlevel may raise it (driver jump).
     starting_level = starting_level,
     flavor = "Forever",

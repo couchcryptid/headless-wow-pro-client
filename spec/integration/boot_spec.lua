@@ -134,6 +134,28 @@ describe("boot", function()
     assert.is_true(seen.leveling_absent)
   end)
 
+  it("leaves Skip Dungeon Quests at the addon's default without enable_dungeons", function()
+    local config = require("hwc.config")
+    local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR" })
+    local saved
+    cfg.on_phase = function(name, sb)
+      if name == "after_saved_variables" then saved = rawget(sb.env, "WoWProCharDB").EnableDungeons end
+    end
+    local r = require("hwc.boot").run(cfg)
+    assert.is_nil(saved) -- the addon's OnInitialize sets the default, not boot
+    assert.is_true(r.sb.env.WoWProCharDB.EnableDungeons)
+    assert.is_true(require("hwc.driver.engine").new(r):skip_dungeons())
+  end)
+
+  it("turns Skip Dungeon Quests off with enable_dungeons", function()
+    local config = require("hwc.config")
+    local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR", enable_dungeons = true })
+    local r = require("hwc.boot").run(cfg)
+    assert.is_false(r.sb.env.WoWProCharDB.EnableDungeons)
+    assert.is_false(require("hwc.driver.engine").new(r):skip_dungeons())
+    assert.same({}, harness_errors(r))
+  end)
+
   it("Gnome Mage boots into Dun Morogh", function()
     local r = boot("Gnome", "MAGE")
     print_addon_errors(r)
