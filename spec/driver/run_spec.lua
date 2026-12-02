@@ -1562,6 +1562,39 @@ describe("driver.run", function()
         assert.same({ "G4" }, log.guides)
       end)
 
+      it("records the first click failing and plays nothing", function()
+        local log = play_order({ "G4", "G2" }, { load = function(self, gid)
+          self.loaded[#self.loaded + 1] = gid; return false, "boom" end })
+        assert.same({}, log.guides)
+        assert.equal("no-step", log.stop.reason)
+        local stuck = signals(log, "stuck")
+        assert.equal("load-guide-failed", stuck[1].reason)
+        assert.equal("G4", stuck[1].gid)
+        assert.equal("boom", stuck[1].message)
+      end)
+
+      -- The addon leaving a listed guide partway (e.g. a J step to a side guide):
+      -- recorded, the guide closed as unfinished, and the next listed guide played.
+      it("records a listed guide the addon leaves before its end and moves on", function()
+        local guides, script = with_g4()
+        guides.G4.steps = { { action = "R", name = "d" }, { action = "R", name = "e" }, { action = "D", name = "Done" } }
+        script.G4 = { { complete = { 1 }, switch = "G1" } }
+        local world = fx.fake_world()
+        local E = fx.scripted_engine(guides, script, "G1", world)
+        local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
+          errors = {}, missing_order = {}, addon = { path = "/x" } },
+          { perform = E.perform, order = { "G4", "G2" } })
+        local stuck = signals(log, "stuck")
+        assert.equal(1, #stuck)
+        assert.equal("left-listed-guide", stuck[1].reason)
+        assert.equal("G4", stuck[1].gid)
+        assert.equal("G1", stuck[1].to)
+        assert.same({ "G4", "G2" }, log.guides)
+        local finished = {}
+        for _, g in ipairs(log.guide_levels) do finished[g.gid] = g.finished end
+        assert.same({ G4 = false, G2 = true }, finished)
+      end)
+
       it("stops with load-guide-failed when a click doesn't load the guide", function()
         local log = play_order({ "G4", "G2" }, { load = function(self, gid)
           self.loaded[#self.loaded + 1] = gid

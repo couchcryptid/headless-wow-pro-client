@@ -21,6 +21,12 @@ itself needs a way to play exactly that file, wherever it sits.
     `GuideNextGuide` link), the run keeps that switch instead of clicking.
   - After the last listed guide ends, the run stops (`no-next-guide`). It
     doesn't follow links past the list.
+  - The addon switching away from a listed guide before it's done (e.g. a `J`
+    step) is a `stuck` `left-listed-guide` finding; the guide closes as
+    unfinished and the run goes on to the next listed guide.
+  - A click that doesn't load the guide is a `stuck` `load-guide-failed`
+    finding and stops the run. The findings are written even when no guide
+    played (no "reaches no included guide" usage error in this mode).
   - Level: the first guide is raised to its `startlevel` through the simulated
     XP path, unless `--starting-level` is given (then the character enters at
     exactly that level). Later guides keep the level earned, so a gap between

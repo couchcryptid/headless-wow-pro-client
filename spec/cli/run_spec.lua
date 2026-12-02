@@ -448,6 +448,12 @@ describe("hwc run: filters and paths", function()
     assert.same({ "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
   end)
 
+  it("an --include run that plays no guide still writes its findings", function()
+    local code, _, err, _, outdir = play(dw("--include", "*a.lua"), { played = function() return {} end })
+    assert.equal(0, code, err)
+    assert.same({ "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
+  end)
+
   it("header lists unplayed listed guides in --include order, not TOC order", function()
     local root = fixture()
     h.write(root .. "/WoWPro_Leveling/WoWPro_Leveling.toc",

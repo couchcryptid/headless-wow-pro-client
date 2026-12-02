@@ -211,7 +211,13 @@ function Driver:open(gid)
     -- The addon's own switch is kept when it lands on the next listed guide;
     -- any other guide means the listed one ended, so click the next.
     if gid == order[self.order_i + 1] then self.order_i = self.order_i + 1
-    elseif gid ~= order[self.order_i] then return self:advance() end
+    elseif gid ~= order[self.order_i] then
+      -- Left before its end (e.g. a J step to a side guide): say so, then go on.
+      if self.gid and not self.E:guide(self.gid).done then
+        self:signal("stuck", nil, { gid = self.gid, reason = "left-listed-guide", to = gid })
+      end
+      return self:advance()
+    end
   elseif included and not included[gid] then
     return self:jump(gid)
   end
@@ -947,7 +953,10 @@ function Driver:after_settle(acted)
   local E = self.E
   local new = E:gid()
   if new ~= nil and new ~= self.gid then
-    self:close(self.gid, true)
+    -- With --include guides, a switch away from an unfinished listed guide ends it
+    -- unfinished (Driver:open records left-listed-guide); the chain walk keeps
+    -- treating every switch as the guide's end.
+    self:close(self.gid, not self.opts.order or E:guide(self.gid).done == true)
     self.repeats, self.last_key = 0, nil
     self.left_at = self.left_at or {}
     if acted then self.left_at[self.gid] = acted.index end

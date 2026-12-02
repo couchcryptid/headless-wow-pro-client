@@ -252,7 +252,8 @@ local function play(ctx)
     included = selection and selection.included, order = selection and selection.order,
     on_progress = progress.event,
   })
-  if selection and #(log.guides or {}) == 0 then
+  -- An --include run clicks its guides, so playing none is a finding (load-guide-failed), not a usage error.
+  if selection and not selection.order and #(log.guides or {}) == 0 then
     ui:done()
     return nil, label .. " reaches no included guide"
   end

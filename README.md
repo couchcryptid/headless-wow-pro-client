@@ -400,7 +400,10 @@ By default a run plays the race's whole chain. Two filters change that:
     race's chain reaches it, and played to its last line. When a listed guide's
     own next link leads to the next listed guide, the run takes that link
     instead of clicking. After the last listed guide the run stops; it doesn't
-    follow links past the list.
+    follow links past the list. If the addon switches away from a listed guide
+    before its end, the run records it ("Guide left before its end") and goes
+    on to the next listed guide. A guide whose click doesn't load is a finding
+    ("Guide didn't load"); the findings are still written.
   - The first guide is raised to its `startlevel` through the simulated XP
     path, unless `--starting-level` is given (then the character enters at
     exactly that level). Later guides keep the level earned, so a gap between
