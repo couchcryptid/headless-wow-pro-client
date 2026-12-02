@@ -196,6 +196,17 @@ describe("stubs", function()
     assert.is_nil(env.GetItemInfo(1))
   end)
 
+  -- Upstream 2897dcc90 (#3581) calls C_Item.GetItemInfo directly (AutoComplete.lua:225, Broker.lua:859).
+  it("answers C_Item.GetItemInfo as GetItemInfo does", function()
+    sb.world.catalog = {
+      item = function(_, id) return tonumber(id) == 750 and { id = 750, name = "Tough Wolf Meat" } or nil end,
+      item_id = function(_, name) return name == "Tough Wolf Meat" and 750 or nil end,
+    }
+    assert.same({ env.GetItemInfo(750) }, { env.C_Item.GetItemInfo(750) })
+    assert.equal("Tough Wolf Meat", (env.C_Item.GetItemInfo("Tough Wolf Meat")))
+    assert.is_nil(env.C_Item.GetItemInfo(1))
+  end)
+
   it("returns nil from GetItemInfo without a catalog", function()
     assert.is_nil(env.GetItemInfo(750))
   end)
