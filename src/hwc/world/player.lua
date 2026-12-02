@@ -83,7 +83,8 @@ end
 
 local function titlecase(s) return (s:sub(1, 1):upper() .. s:sub(2):lower()) end
 
--- Every character starts at level 1; the CLI's progress line reads it too.
+-- A character starts at level 1 unless cfg.starting_level (hwc run
+-- --starting-level) says otherwise; the CLI's progress line reads it too.
 Player.START_LEVEL = 1
 
 -- record(kind, fields) appends a world-change record; supplied by the World.
@@ -94,7 +95,8 @@ function Player.new(cfg, record)
     name = "Hwc", realm = "HwcRealm", race = race.name, race_token = race.token, race_key = cfg.race,
     class = titlecase(cfg.class), class_token = cfg.class:upper(),
     faction = cfg.faction or race.faction, sex = cfg.sex,
-    level = Player.START_LEVEL, xp = 0, zone = start[1], subzone = "", map_id = start[2], x = start[3], y = start[4],
+    -- Set, not earned: no XP record, so the run's XP counts only what it played.
+    level = cfg.starting_level or Player.START_LEVEL, xp = 0, zone = start[1], subzone = "", map_id = start[2], x = start[3], y = start[4],
     -- flight_points: learned taxi node names as Forever's TaxiNodes writes them
     -- ("Thelsamar, Loch Modan"); on_taxi: what UnitOnTaxi("player") answers.
     bind = nil, flight_points = {}, on_taxi = false, skills = {}, spells = {}, bags = {}, auras = {},

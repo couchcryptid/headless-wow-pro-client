@@ -1406,6 +1406,62 @@ describe("driver.run", function()
       assert.equal(40, log.jumps[1].level_after)
     end)
 
+    -- --starting-level: the character enters the first included guide at exactly
+    -- that level, so an under-levelled entry can be tested.
+    it("a starting level replaces the raise to the first guide's start level", function()
+      local world = fx.fake_world()
+      world.player.level = 5
+      local E = fx.scripted_engine(chain(), SCRIPT, "G1", world)
+      local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR", starting_level = 5 },
+        errors = {}, missing_order = {}, addon = { path = "/x" } }, { perform = E.perform, included = set("G3") })
+      assert.equal(5, log.jumps[1].level_before)
+      assert.equal(5, log.jumps[1].level_after)
+      assert.same({}, world.xp_records)
+      assert.equal(5, log.starting_level)
+    end)
+
+    -- WoW-Pro loads the race's start guide only for a new level-1 character
+    -- (WoWPro_Leveling.lua: UnitLevel 1 and UnitXP < 100). Above that the player
+    -- clicks it in the guide list, and so does the driver.
+    local function no_guide(starting_level)
+      local world = fx.fake_world()
+      world.player.level = starting_level or 1
+      local E = fx.scripted_engine(chain(), SCRIPT, nil, world)
+      function E:start_guide(race) self.asked = race; return "G1" end
+      local log = run.drive({ engine = E, world = world,
+        cfg = { race = "Dwarf", class = "WARRIOR", starting_level = starting_level },
+        errors = {}, missing_order = {}, addon = { path = "/x" } }, { perform = E.perform })
+      return log, E
+    end
+
+    it("clicks the race's start guide when the addon loaded none at a starting level", function()
+      local log, E = no_guide(8)
+      assert.equal("Dwarf", E.asked)
+      assert.same({ "G1" }, E.loaded)
+      assert.equal("G1", log.guides[1])
+      assert.equal("G1", log.start_click)
+      assert.equal(0, #signals(log, "stuck"))
+    end)
+
+    it("clicks nothing when the addon loaded no guide without a starting level", function()
+      local log, E = no_guide(nil)
+      assert.same({}, E.loaded)
+      assert.is_nil(log.start_click)
+      assert.equal("no-guide-loaded", signals(log, "stuck")[1].reason)
+    end)
+
+    it("clicks nothing when the addon already loaded a guide", function()
+      local log, E = drive(chain(), SCRIPT, {})
+      assert.same({}, E.loaded)
+      assert.is_nil(log.start_click)
+    end)
+
+    it("records the starting level when none was given", function()
+      local log = drive(chain(), SCRIPT, { included = set("G3") })
+      assert.equal(1, log.starting_level)
+      assert.equal(10, log.jumps[1].level_after)
+    end)
+
     it("stops the raise at the XP cap", function()
       local guides = chain()
       guides.G3.startlevel = 70

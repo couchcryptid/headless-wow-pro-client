@@ -30,6 +30,14 @@ local function valid_date(v)
   return nil, "--date needs YYYY-MM-DD"
 end
 
+-- A whole level from 1 to the cap. The number goes into the config and the file names.
+local function valid_level(v)
+  local cap = require("hwc.world.xp").CAP_LEVEL
+  local n = v:match("^%d+$") and tonumber(v)
+  if n and n >= 1 and n <= cap then return n end
+  return nil, "--starting-level needs a whole number from 1 to " .. cap
+end
+
 -- --out "" or --relative-to "" would quietly mean the current directory.
 local function non_empty(name)
   return function(v)
@@ -41,7 +49,7 @@ end
 local decl = {
   name = "run",
   summary = "Play one character along the guide chain; write findings and its run log",
-  usage = "--race RACE --class CLASS [--professions LIST] [options]",
+  usage = "--race RACE --class CLASS [--professions LIST] [--starting-level N] [options]",
   description = "Play one character along the guide chain; write findings and its run log.\n"
     .. "Run it from a WoW-Pro folder (the one holding WoWPro/WoWPro.toc) or below it.",
   needs_folder = true,
@@ -54,6 +62,8 @@ local decl = {
       see = "hwc list classes RACE" },
     { name = "professions", metavar = "LIST", validate = professions.parse, default_text = "none",
       help = "What the character knows from the start, e.g. herbalism,skinning.", see = "hwc list professions" },
+    { name = "starting-level", metavar = "N", validate = valid_level, default_text = "1",
+      help = "Level the character starts at, 1 to 60." },
     { name = "include", metavar = "PATTERN", filter = true, help = "Glob on guide paths; repeatable, last match wins." },
     { name = "exclude", metavar = "PATTERN", filter = true, help = "Glob on guide paths; repeatable, last match wins." },
     { name = "date", metavar = "D", validate = valid_date, default_text = "today", help = "Findings date, YYYY-MM-DD." },
@@ -62,6 +72,8 @@ local decl = {
       help = "Every path in the output is written relative to DIR." },
   },
   notes = {
+    "--starting-level sets the level the character enters its first guide with. Without it,\n"
+      .. "a run whose filters skip the start guide is raised to the first included guide's start level.",
     "--professions takes at most two primary professions. Cooking can't be named:\n"
       .. "every character learns it from the guide (Camping 101: Cooking).",
     'See README "Choosing guides" for the filter rules.',
@@ -121,8 +133,8 @@ local function guide_name(file) return (tostring(file):match("([^/]+)$") or ""):
 -- Turns driver progress events into ui:progress lines and jump details, and
 -- keeps each guide's start time for the verbose timings. Off a terminal the
 -- line leaves out level and time, so it changes (and prints) once per guide.
-local function new_progress(ui, label, clock)
-  local p = { started = clock(), level = Player.START_LEVEL, guides = {} }
+local function new_progress(ui, label, clock, level)
+  local p = { started = clock(), level = level or Player.START_LEVEL, guides = {} }
   local function line(now)
     local g = p.guides[#p.guides]
     if not g then return end
@@ -172,7 +184,7 @@ local function play(ctx)
   local template = require("hwc.findings.html").template()
   local cfg = config.load({
     addon_path = ctx.root, race = opts.race, class = opts.class,
-    professions = professions.skills(list),
+    professions = professions.skills(list), starting_level = opts["starting-level"],
     -- Resolved once, so the run reads one QuestieDB version throughout.
     catalog = { questie_dir = config.default_questie_dir() },
   })
@@ -181,7 +193,7 @@ local function play(ctx)
   ui:detail("catalog questie: " .. tostring(cfg.catalog.questie_dir or "none"))
   ui:detail("catalog counts: " .. tostring(cfg.catalog.counts))
   local label = text.character(string.format("%s %s %s", opts.race, opts.class, professions.token(list)))
-  local progress = new_progress(ui, label, ctx.env.clock)
+  local progress = new_progress(ui, label, ctx.env.clock, opts["starting-level"])
   local log = require("hwc.driver.run").character(cfg, {
     included = selection and selection.included, on_progress = progress.event,
   })
@@ -190,6 +202,9 @@ local function play(ctx)
     return nil, label .. " reaches no included guide"
   end
   local name = opts.race .. "-" .. opts.class .. (professions.stem(list) and ("-" .. professions.stem(list)) or "")
+  -- Level 1 is the default, so its runs keep the plain names.
+  local level = opts["starting-level"]
+  if level and level ~= Player.START_LEVEL then name = name .. "-L" .. level end
   local stem, rep = require("hwc.cli.run_output").write({
     log = log, scope = selection and (name .. "-filtered") or name, file_name = name,
     date = opts.date or os.date("%Y-%m-%d"), outdir = opts.out or (ctx.env.home .. "/.hwc/findings"),

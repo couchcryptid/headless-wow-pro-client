@@ -229,6 +229,20 @@ function Driver:open(gid)
   self:refresh_why()
 end
 
+-- WoW-Pro loads the race's start guide by itself only for a new level-1
+-- character (WoWPro_Leveling.lua: UnitLevel 1 and UnitXP < 100). A run with a
+-- --starting-level above that has no guide after boot, so the driver clicks the
+-- start guide in the guide list, as a player would. The name comes from the
+-- addon (E:start_guide); the click is recorded as log.start_click. Returns the
+-- loaded gid, or nil when the addon names no start guide or the click fails.
+function Driver:click_start_guide()
+  local name = self.E:start_guide(self.W.player.race_token)
+  if name == nil then return nil end
+  self.log.start_click = name
+  if not self.E:load_guide(name) then return nil end
+  return self.E:gid()
+end
+
 -- Jumps over the excluded guide `from` (and any excluded guides after it) to the
 -- next included guide on the chain and click it in the guide list
 -- (E:load_guide). The level is set only at the start of a run: when no guide
@@ -254,7 +268,9 @@ function Driver:jump(from)
     self:emit({ kind = "jump", from = from, to = nil, passed = copy_array(passed) })
     return self:stop("no-next-guide")
   end
-  local start = #self.log.guides == 0 and E:guide(to).startlevel or 0
+  -- Only before anything is played, and never over a --starting-level: that one is
+  -- the level the character enters with, even below the guide's startlevel.
+  local start = #self.log.guides == 0 and not self.ctx.cfg.starting_level and E:guide(to).startlevel or 0
   while p.level < start and p.level < xp.CAP_LEVEL do p:add_xp(xp.to_next(p.level)) end
   jump.level_after = p.level
   self:emit({ kind = "jump", from = from, to = to, passed = copy_array(passed) })
@@ -988,8 +1004,10 @@ function run.drive(ctx, opts)
   }, Driver)
 
   d.last_level = W.player.level -- the starting level: recorded, not emitted
+  log.starting_level = W.player.level
   d:arrival_notices()
   local gid = d.E:gid()
+  if gid == nil and d.ctx.cfg.starting_level then gid = d:click_start_guide() end
   if gid == nil then
     d:signal("stuck", nil, { reason = "no-guide-loaded" })
     d:stop("no-step")

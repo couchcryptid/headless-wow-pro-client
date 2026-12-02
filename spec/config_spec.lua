@@ -50,6 +50,20 @@ describe("config.load", function()
       "hwc: Gnome can't be a SHAMAN in Forever")
   end)
 
+  it("has no starting level by default and keeps one from 1 to the cap", function()
+    assert.is_nil(config.load({}).starting_level)
+    assert.equal(1, config.load({ starting_level = 1 }).starting_level)
+    assert.equal(20, config.load({ starting_level = 20 }).starting_level)
+    assert.equal(60, config.load({ starting_level = 60 }).starting_level)
+  end)
+
+  it("rejects a starting level that isn't a whole level from 1 to 60", function()
+    for _, v in ipairs({ 0, 61, 2.5, "20" }) do
+      assert.has_error(function() config.load({ starting_level = v }) end,
+        "hwc: starting level must be a whole number from 1 to 60: " .. tostring(v))
+    end
+  end)
+
   it("defaults to no professions and keeps a professions list", function()
     local dir = fake_addon()
     assert.same({}, config.load({ addon_path = dir }).professions)

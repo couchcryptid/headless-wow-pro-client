@@ -185,3 +185,21 @@ describe("World.new start node", function()
     assert.same({ t = 0, kind = "taxi", on = true }, w.events[1])
   end)
 end)
+
+describe("Player.new starting level", function()
+  local Player = require("hwc.world.player")
+  it("starts at level 1 with no XP", function()
+    local p = Player.new({ race = "Dwarf", class = "WARRIOR" })
+    assert.equal(1, p.level)
+    assert.equal(0, p.xp)
+  end)
+
+  it("starts at the configured starting level with no XP and no XP record", function()
+    local records = {}
+    local p = Player.new({ race = "Dwarf", class = "WARRIOR", starting_level = 20 },
+      function(kind) records[#records + 1] = kind end)
+    assert.equal(20, p.level)
+    assert.equal(0, p.xp)
+    assert.same({}, records)
+  end)
+end)

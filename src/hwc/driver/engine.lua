@@ -296,6 +296,16 @@ function Engine:load_guide(gid)
   return true
 end
 
+-- The race's start guide as the addon names it for Forever
+-- (WoWPro.Leveling.ForeverStartGuides: a GID or a formal name, which LoadGuide
+-- resolves); nil when the addon names none for the race token (UnitRace's second value).
+function Engine:start_guide(race_token)
+  local w = rawget(self.env, "WoWPro")
+  local leveling = type(w) == "table" and w.Leveling
+  local starts = type(leveling) == "table" and leveling.ForeverStartGuides
+  return type(starts) == "table" and starts[race_token] or nil
+end
+
 -- Same return contract as complete_manual.
 function Engine:update_guide()
   local W = self:W()
