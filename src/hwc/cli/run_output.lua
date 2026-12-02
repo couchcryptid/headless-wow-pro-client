@@ -41,23 +41,16 @@ local function jumped_gids(log)
   return #out > 0 and out or nil
 end
 
--- Included guides an --include matched that the log never played, in TOC order
--- (controller Ruling 1). nil when no --include was given or every one was reached.
+-- Listed --include guides the log never played, in --include order (a click
+-- that failed stops the run, so every later listed guide is unreached too).
+-- nil when no --include was given or every one was played.
 local function unreached_gids(sel, log)
-  local includes = {}
-  for _, f in ipairs(sel.filters) do
-    if f.kind == "include" then includes[#includes + 1] = require("hwc.filters").compile(f.pattern) end
-  end
-  if #includes == 0 then return nil end
+  if not sel.order then return nil end
   local played = {}
   for _, gid in ipairs(log.guides or {}) do played[gid] = true end
-  local seen, out = {}, {}
-  for _, g in ipairs(sel.guides) do
-    if sel.included[g.gid] and not played[g.gid] and not seen[g.gid] then
-      for _, match in ipairs(includes) do
-        if match(g.rel) then seen[g.gid] = true; out[#out + 1] = g.gid; break end
-      end
-    end
+  local out = {}
+  for _, gid in ipairs(sel.order) do
+    if not played[gid] then out[#out + 1] = gid end
   end
   return #out > 0 and out or nil
 end
@@ -107,7 +100,7 @@ local function path_roots(base, log)
 end
 
 -- run = { log, scope, date, outdir, start, relative_to, template, file_name,
--- selection = { filters, guides, included } or nil }. Writes the files and
+-- selection = { filters, guides, included or order } or nil }. Writes the files and
 -- returns the stem and the report table (header.warnings included).
 function output.write(run)
   local paths = require("hwc.paths")

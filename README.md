@@ -392,58 +392,85 @@ Exit 1 means "new findings or a cut-short run" here, as in `diff(1)` it means "f
 
 ## Choosing guides
 
-By default a run plays the race's whole chain. `--include PATTERN` and
-`--exclude PATTERN` (each repeatable, on `run`) pick which guides
-are played, following the AWS S3 CLI:
+By default a run plays the race's whole chain. Two filters change that:
 
-- Every guide starts included.
-- Filters apply in the order given; for each guide file the **last** filter whose
-  pattern matches decides. If none matches, the guide stays included.
-- Patterns are globs matched against the guide file's path relative to the
-  WoW-Pro folder, with `/` separators. `*` matches any run of characters
-  including `/`, `?` matches one character, `[abc]` and `[!abc]` are character
-  classes. Matching is case-sensitive.
-- Filters apply only to guide files (files that register a guide). Every file
+- `--include PATTERN` (repeatable) names **one guide file** per flag. The run
+  plays the listed guides in the order given, and nothing else:
+  - Each is clicked in the guide list, as a player would, whether or not the
+    race's chain reaches it, and played to its last line. When a listed guide's
+    own next link leads to the next listed guide, the run takes that link
+    instead of clicking. After the last listed guide the run stops; it doesn't
+    follow links past the list. If the addon switches away from a listed guide
+    before its end, the run records it ("Guide left before its end") and goes
+    on to the next listed guide. A guide whose click doesn't load is a finding
+    ("Guide didn't load"); the findings are still written.
+  - The first guide is raised to its `startlevel` through the simulated XP
+    path, unless `--starting-level` is given (then the character enters at
+    exactly that level). Later guides keep the level earned, so a gap between
+    them shows in the level findings.
+  - The run log records each click in `clicks`.
+- `--exclude PATTERN` (at most once) on its own plays the race's chain but
+  jumps over every guide file the pattern matches (it may match many, e.g.
+  `"*/19_25_*"`). With `--include` it has nothing left to remove, so
+  `--exclude "*" --include X` and `--include X` play the same guide.
+
+Listing guides is how to test one in context: play the prior guide first so the
+target starts with a realistic quest log and level, play the target and the
+next guide to check the handoff, or rehearse a chain order (prior, new, next)
+before editing `GuideNextGuide` links.
+
+Patterns:
+
+- Globs matched against the guide file's path relative to the WoW-Pro folder,
+  with `/` separators. `*` matches any run of characters including `/`, `?`
+  matches one character, `[abc]` and `[!abc]` are character classes. Matching
+  is case-sensitive.
+- They apply only to guide files (files that register a guide). Every file
   still loads; filters decide which guides are played.
-
-```sh
-cd ~/Projects/WoW-Pro-Guides
-hwc run --race Dwarf --class PRIEST --exclude "*" --include "*Dun_Morogh*"   # only Dun Morogh
-hwc run --race Dwarf --class PRIEST --exclude "*/19_25_*"                    # everything but the 19-25 guide
-```
-
-Additions to S3:
-
 - A pattern starting with `./` or `../`, or an absolute path, is resolved from the
   current directory and made relative to the WoW-Pro folder, so tab completion
   works:
-  `cd WoWPro_Leveling/Forever/Alliance && hwc run --race Dwarf --class PRIEST --exclude "*" --include ./01_12_Dun_Morogh.lua`.
+  `cd WoWPro_Leveling/Forever/Alliance && hwc run --race Dwarf --class PRIEST --include ./40_44_Riverglades.lua`.
   A pattern that resolves outside the WoW-Pro folder is a usage error.
 - A pattern naming a folder matches every file under it.
 - The WoW-Pro folder is the nearest folder at or above the current directory that
   holds `WoWPro/WoWPro.toc`, found along the logical path (`$PWD`), so a symlinked
   `Interface/AddOns` works. None found is a usage error (exit 2).
 
-Usage errors (exit 2): filters that leave no guide included, or an `--include`
-that matches no guide file. An `--exclude` that matches nothing is allowed.
+```sh
+cd ~/Projects/WoW-Pro-Guides
+hwc run --race Dwarf --class PRIEST --exclude "*" --include "*Riverglades*"            # only Riverglades
+hwc run --race Dwarf --class PRIEST --include "*30_41*" --include "*Riverglades*"      # prior guide, then Riverglades
+hwc run --race Dwarf --class PRIEST --starting-level 8 --include "*Eastern_Kingdom*"   # one guide, entered at 8
+hwc run --race Dwarf --class PRIEST --exclude "*/19_25_*"                              # everything but the 19-25 guide
+```
 
-When the chain reaches an excluded guide, the run walks forward to the next
-included guide and loads it the way a click in the guide list does. The level
-is set only when no guide has been played yet and no `--starting-level` was
-given: then it is raised to that guide's `startlevel` through the simulated XP
-path. A mid-chain jump keeps the level earned so far. The
-run log records each jump. The run ends at the last line of the last included
-guide on the chain. With filters, the page's "About this run" section lists
-the filters and the guides played, and the included guides the run never
-reaches (only when an `--include` was given).
+Usage errors (exit 2):
 
-A race whose chain reaches no included guide plays nothing: `hwc run` exits 2
-and writes nothing.
+- `--exclude` given more than once.
+- An `--include` that matches no guide file, or more than one (the error lists
+  them; name one file), or names a guide another `--include` already listed.
+- An `--include` naming a file whose guides are all for the other faction
+  (`RegisterGuide`'s fifth argument; `Neutral` or none plays for either), or a
+  file registering more than one guide the character's faction can load.
+- An `--exclude` that leaves no guide. One that matches nothing is allowed.
 
-**Known limit:** quests from jumped guides were never done. Prerequisite
-gates, `orphan-turnin` and `leftover-quests` (`not-turned-in`) findings near a
-jump can be noise from the jump, not guide bugs. "About this run" says how
-many guides were jumped, so weigh those findings accordingly.
+With only an `--exclude`, when the chain reaches an excluded guide the run walks
+forward to the next guide that isn't excluded and loads it the way a click in
+the guide list does. The level is set only when no guide has been played yet
+and no `--starting-level` was given: then it is raised to that guide's
+`startlevel` through the simulated XP path. A mid-chain jump keeps the level
+earned so far. The run log records each jump. A race whose chain reaches no
+included guide plays nothing: `hwc run` exits 2 and writes nothing.
+
+With filters, the page's "About this run" section lists the filters and the
+guides played, and any listed guide the run never played (its click failed).
+
+**Known limit:** quests from jumped guides, and from every guide before the
+first `--include` guide, were never done. Prerequisite gates, `orphan-turnin` and
+`leftover-quests` (`not-turned-in`) findings can be noise from that, not guide
+bugs. "About this run" says how many guides were jumped, so weigh those
+findings accordingly.
 
 ## Addon worktrees and Red/Green anchors
 

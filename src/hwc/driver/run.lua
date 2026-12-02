@@ -27,6 +27,7 @@ run.DEFAULTS = {
   max_addon_errors = 200, -- addon (non-harness) lua errors before the errors watchdog
   max_guides = nil,       -- Ruling C: stop with max-guides once this many guides loaded (nil = unlimited)
   included = nil,         -- { [gid] = true } the guide filters selected; nil = every guide
+  order = nil,            -- { gid... }: the --include guides, played in this order (Driver:advance)
 }
 
 -- Stop reasons. max-guides is Ruling C's opts.max_guides cap (integration specs).
@@ -205,8 +206,21 @@ end
 -- before it becomes self.gid, so it is never played, captured or closed.
 function Driver:open(gid)
   local E = self.E
-  local included = self.opts.included
-  if included and not included[gid] then return self:jump(gid) end
+  local included, order = self.opts.included, self.opts.order
+  if order then
+    -- The addon's own switch is kept when it lands on the next listed guide;
+    -- any other guide means the listed one ended, so click the next.
+    if gid == order[self.order_i + 1] then self.order_i = self.order_i + 1
+    elseif gid ~= order[self.order_i] then
+      -- Left before its end (e.g. a J step to a side guide): say so, then go on.
+      if self.gid and not self.E:guide(self.gid).done then
+        self:signal("stuck", nil, { gid = self.gid, reason = "left-listed-guide", to = gid })
+      end
+      return self:advance()
+    end
+  elseif included and not included[gid] then
+    return self:jump(gid)
+  end
   self.gid = gid
   local g = E:guide(gid)
   local info = { file = g.file, steps = {}, accepts = {}, uses = {}, seen = {}, why = {}, sticky_done = {}, retried = {}, offguide = {},
@@ -243,6 +257,65 @@ function Driver:click_start_guide()
   return self.E:gid()
 end
 
+-- Raises the character to guide `gid`'s startlevel through the simulated XP
+-- path (never lowering it, at most xp.CAP_LEVEL). Never over a --starting-level:
+-- that one is the level the character enters with, even below the guide's startlevel.
+function Driver:raise_to_startlevel(gid)
+  if self.ctx.cfg.starting_level then return end
+  local p, start = self.W.player, self.E:guide(gid).startlevel or 0
+  while p.level < start and p.level < xp.CAP_LEVEL do p:add_xp(xp.to_next(p.level)) end
+end
+
+-- Clicks guide `to` in the guide list (E:load_guide) and opens it; a click that
+-- doesn't load it stops the run (load-guide-failed).
+function Driver:click_guide(to)
+  self:check_level()
+  local E = self.E
+  local _, err = E:load_guide(to)
+  if E:gid() ~= to then
+    self:signal("stuck", nil, { gid = to, reason = "load-guide-failed", message = err })
+    return self:stop("no-step")
+  end
+  return self:open(to)
+end
+
+-- Opens the run's first guide: the first --include listed guide, else the guide
+-- the addon loaded at boot (or the start guide clicked for a --starting-level).
+function Driver:start()
+  if self.opts.order then return self:advance() end
+  local gid = self.E:gid()
+  if gid == nil and self.ctx.cfg.starting_level then gid = self:click_start_guide() end
+  if gid == nil then
+    self:signal("stuck", nil, { reason = "no-guide-loaded" })
+    return self:stop("no-step")
+  end
+  return self:open(gid)
+end
+
+-- --include listed guides (opts.order): the current listed guide is over, so
+-- click the next one in the guide list wherever it sits, as a player would,
+-- instead of walking the race's chain to it. Only the first is raised to its
+-- startlevel (and not over a --starting-level); later ones keep the level
+-- earned. Each click is recorded in log.clicks. Past the last listed guide the
+-- run ends (no-next-guide); a click that doesn't load stops it (load-guide-failed).
+function Driver:advance()
+  if self.gid then self:close(self.gid, true) end
+  local i = self.order_i + 1
+  local to = self.opts.order[i]
+  if to == nil then return self:stop("no-next-guide") end
+  self.order_i = i
+  if i == 1 then self:raise_to_startlevel(to) end
+  self.log.clicks = self.log.clicks or {}
+  self.log.clicks[#self.log.clicks + 1] = to
+  return self:click_guide(to)
+end
+
+-- A guide ended with no switch: the run ends, or moves to the next listed guide.
+function Driver:guide_done()
+  if self.opts.order then return self:advance() end
+  return self:stop("no-next-guide")
+end
+
 -- Jumps over the excluded guide `from` (and any excluded guides after it) to the
 -- next included guide on the chain and click it in the guide list
 -- (E:load_guide). The level is set only at the start of a run: when no guide
@@ -268,19 +341,11 @@ function Driver:jump(from)
     self:emit({ kind = "jump", from = from, to = nil, passed = copy_array(passed) })
     return self:stop("no-next-guide")
   end
-  -- Only before anything is played, and never over a --starting-level: that one is
-  -- the level the character enters with, even below the guide's startlevel.
-  local start = #self.log.guides == 0 and not self.ctx.cfg.starting_level and E:guide(to).startlevel or 0
-  while p.level < start and p.level < xp.CAP_LEVEL do p:add_xp(xp.to_next(p.level)) end
+  -- Only before anything is played.
+  if #self.log.guides == 0 then self:raise_to_startlevel(to) end
   jump.level_after = p.level
   self:emit({ kind = "jump", from = from, to = to, passed = copy_array(passed) })
-  self:check_level()
-  local _, err = E:load_guide(to)
-  if E:gid() ~= to then
-    self:signal("stuck", nil, { gid = to, reason = "load-guide-failed", message = err })
-    return self:stop("no-step")
-  end
-  return self:open(to)
+  return self:click_guide(to)
 end
 
 -- The level the run was at when it first acted on a step after index i in this
@@ -787,7 +852,7 @@ function Driver:iterate()
   local cur, err = E:current()
   if err then return self:read_failed(err) end
   if not cur then
-    if E:guide(self.gid).done then return self:stop("no-next-guide") end
+    if E:guide(self.gid).done then return self:guide_done() end
     self:signal("stuck", nil, { gid = self.gid, reason = "no-current-step" })
     return self:stop("no-step")
   end
@@ -888,7 +953,10 @@ function Driver:after_settle(acted)
   local E = self.E
   local new = E:gid()
   if new ~= nil and new ~= self.gid then
-    self:close(self.gid, true)
+    -- With --include guides, a switch away from an unfinished listed guide ends it
+    -- unfinished (Driver:open records left-listed-guide); the chain walk keeps
+    -- treating every switch as the guide's end.
+    self:close(self.gid, not self.opts.order or E:guide(self.gid).done == true)
     self.repeats, self.last_key = 0, nil
     self.left_at = self.left_at or {}
     if acted then self.left_at[self.gid] = acted.index end
@@ -903,7 +971,7 @@ function Driver:after_settle(acted)
     end
     return self:open(new)
   end
-  if E:guide(self.gid).done then return self:stop("no-next-guide") end
+  if E:guide(self.gid).done then return self:guide_done() end
   self:refresh_why()
 end
 
@@ -998,7 +1066,7 @@ function run.drive(ctx, opts)
     ctx = { engine = ctx.engine, world = W, cfg = cfg, errors = ctx.errors, missing_order = ctx.missing_order,
       missing = ctx.missing },
     E = ctx.engine, W = W, opts = o, log = log, info = {}, awaiting = {}, race_class_seen = {},
-    iter = 0, repeats = 0, err_cursor = 0, addon_errors = 0,
+    iter = 0, repeats = 0, err_cursor = 0, addon_errors = 0, order_i = 0,
     perform = o.perform or actions.perform,
     is_harness_error = o.is_harness_error or require("hwc.boot").is_harness_error,
   }, Driver)
@@ -1006,14 +1074,7 @@ function run.drive(ctx, opts)
   d.last_level = W.player.level -- the starting level: recorded, not emitted
   log.starting_level = W.player.level
   d:arrival_notices()
-  local gid = d.E:gid()
-  if gid == nil and d.ctx.cfg.starting_level then gid = d:click_start_guide() end
-  if gid == nil then
-    d:signal("stuck", nil, { reason = "no-guide-loaded" })
-    d:stop("no-step")
-  else
-    d:open(gid)
-  end
+  d:start()
   while not d.stopped do
     d:iterate()
     d:check_level()

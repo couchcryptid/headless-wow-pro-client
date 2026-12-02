@@ -210,6 +210,59 @@ describe("hwc run: usage errors", function()
     assert.matches("%-%-include \"%*nope%*\" matches no guide", err)
   end)
 
+  it("an --include naming a guide already listed exits 2", function()
+    local code, _, err = usage(dw("--include", "*a.lua", "--include", "./WoWPro_Leveling/Forever/Alliance/a.lua"))
+    assert.equal(2, code)
+    assert.equal('hwc: --include "./WoWPro_Leveling/Forever/Alliance/a.lua" names GA again; list each guide once\n'
+      .. "see hwc run --help\n", err)
+  end)
+
+  it("a second --exclude exits 2", function()
+    local code, _, err = usage(dw("--exclude", "*a.lua", "--exclude", "*b.lua"))
+    assert.equal(2, code)
+    assert.equal("hwc: --exclude can be given once\nsee hwc run --help\n", err)
+  end)
+
+  it("an --include matching more than one guide file exits 2 and names them", function()
+    local code, _, err = usage(dw("--include", "*.lua"))
+    assert.equal(2, code)
+    assert.equal('hwc: --include "*.lua" matches 2 guide files: WoWPro_Leveling/Forever/Alliance/a.lua, '
+      .. "WoWPro_Leveling/Forever/Alliance/b.lua; name one file\nsee hwc run --help\n", err)
+  end)
+
+  -- Adds Forever/Alliance/<name> to the fixture's TOC with the given body.
+  local function with_guide(name, body)
+    local root = fixture()
+    h.write(root .. "/WoWPro_Leveling/WoWPro_Leveling.toc",
+      "## Title: x\nForever/Alliance/a.lua\nForever/Alliance/b.lua\nForever/Alliance/" .. name .. "\n")
+    h.write(root .. "/WoWPro_Leveling/Forever/Alliance/" .. name, body)
+    return root
+  end
+
+  it("an --include naming the other faction's guide exits 2", function()
+    local root = with_guide("h.lua", "WoWPro:RegisterGuide('GH', 'Leveling', 'Durotar', 'Team', 'Horde', 1)\n")
+    local code, _, err = usage(dw("--include", "*h.lua"), env_at(root))
+    assert.equal(2, code)
+    assert.equal('hwc: --include "*h.lua" is a Horde guide; a Dwarf is Alliance\nsee hwc run --help\n', err)
+  end)
+
+  it("an --include naming a file with several guides for the faction exits 2", function()
+    local root = with_guide("m.lua", "WoWPro:RegisterGuide('GM1', 'Leveling', 'Z', 'T', 'Alliance', 1)\n"
+      .. "WoWPro:RegisterGuide('GM2', 'Leveling', 'Z', 'T', 'Neutral', 1)\n")
+    local code, _, err = usage(dw("--include", "*m.lua"), env_at(root))
+    assert.equal(2, code)
+    assert.equal('hwc: --include "*m.lua" registers several guides (GM1, GM2); hwc plays one\n'
+      .. "see hwc run --help\n", err)
+  end)
+
+  it("an --include picks the faction's guide from a file that registers both", function()
+    local root = with_guide("z.lua", "WoWPro:RegisterGuide('GZ', 'Leveling', 'Z', 'T', 'Horde', 1)\n"
+      .. "WoWPro:RegisterGuide('GZA', 'Leveling', 'Z', 'T', 'Alliance', 1)\n")
+    local code, _, err, calls = play(dw("--include", "*z.lua"), { root = root })
+    assert.equal(0, code, err)
+    assert.same({ "GZA" }, calls[1].opts.order)
+  end)
+
   it("filters leaving no guide exit 2", function()
     local code, _, err = usage(dw("--exclude", "*"))
     assert.equal(2, code)
@@ -343,20 +396,31 @@ describe("hwc run: progress and output", function()
 end)
 
 describe("hwc run: filters and paths", function()
-  it("--include and --exclude keep every occurrence in order", function()
+  it("--include plays only the one guide it names", function()
     local root = fixture()
-    local code, _, err, calls, outdir = play(dw("--exclude", "*", "--include", "*a.lua",
-      "--exclude", "*/a.lua", "--include", "*b.lua"), { root = root })
+    local code, _, err, calls, outdir = play(dw("--exclude", "*", "--include", "*b.lua"), { root = root })
     assert.equal(0, code, err)
-    assert.same({ GB = true }, calls[1].opts.included)
+    assert.is_nil(calls[1].opts.included)
+    assert.same({ "GB" }, calls[1].opts.order)
     assert.equal(root, calls[1].cfg.addon_path)
     local hd = read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header
-    assert.same({
-      { kind = "exclude", pattern = "*" }, { kind = "include", pattern = "*a.lua" },
-      { kind = "exclude", pattern = "*/a.lua" }, { kind = "include", pattern = "*b.lua" },
-    }, hd.filters)
-    assert.same({ "GA" }, hd.jumped)
+    assert.same({ { kind = "exclude", pattern = "*" }, { kind = "include", pattern = "*b.lua" } }, hd.filters)
     assert.is_nil(hd.unreached)
+  end)
+
+  it("several --include play in the order given", function()
+    local code, _, err, calls, outdir = play(dw("--include", "*b.lua", "--include", "*a.lua"))
+    assert.equal(0, code, err)
+    assert.same({ "GB", "GA" }, calls[1].opts.order)
+    local hd = read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header
+    assert.same({ { kind = "include", pattern = "*b.lua" }, { kind = "include", pattern = "*a.lua" } }, hd.filters)
+  end)
+
+  it("--exclude alone jumps along the chain, with no guide list", function()
+    local code, _, err, calls = play(dw("--exclude", "*/a.lua"))
+    assert.equal(0, code, err)
+    assert.same({ GB = true }, calls[1].opts.included)
+    assert.is_nil(calls[1].opts.order)
   end)
 
   it("jumped leaves out guides passed after the last included guide", function()
@@ -378,10 +442,27 @@ describe("hwc run: filters and paths", function()
     assert.is_nil(hd.played)
   end)
 
-  it("header names included guides an --include matched that no log played", function()
-    local code, _, err, _, outdir = play(dw("--include", "*a.lua", "--include", "*b.lua"))
+  it("header names the included guide when the log never played it", function()
+    local code, _, err, _, outdir = play(dw("--include", "*a.lua"))
     assert.equal(0, code, err)
     assert.same({ "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
+  end)
+
+  it("an --include run that plays no guide still writes its findings", function()
+    local code, _, err, _, outdir = play(dw("--include", "*a.lua"), { played = function() return {} end })
+    assert.equal(0, code, err)
+    assert.same({ "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
+  end)
+
+  it("header lists unplayed listed guides in --include order, not TOC order", function()
+    local root = fixture()
+    h.write(root .. "/WoWPro_Leveling/WoWPro_Leveling.toc",
+      "## Title: x\nForever/Alliance/a.lua\nForever/Alliance/b.lua\nForever/Alliance/c.lua\n")
+    h.write(root .. "/WoWPro_Leveling/Forever/Alliance/c.lua", "WoWPro:RegisterGuide('GC', 'Leveling')\n")
+    local code, _, err, _, outdir = play(dw("--include", "*c.lua", "--include", "*b.lua", "--include", "*a.lua"),
+      { root = root, played = function() return { "GC" } end })
+    assert.equal(0, code, err)
+    assert.same({ "GB", "GA" }, read_json(only(outdir, "Dwarf-WARRIOR-filtered")).header.unreached)
   end)
 
   it("a ./ pattern resolves from the starting folder", function()
@@ -389,7 +470,7 @@ describe("hwc run: filters and paths", function()
     local code, _, err, calls = play(dw("--exclude", "*", "--include", "./b.lua"),
       { env = env_at(root .. "/WoWPro_Leveling/Forever/Alliance") })
     assert.equal(0, code, err)
-    assert.same({ GB = true }, calls[1].opts.included)
+    assert.same({ "GB" }, calls[1].opts.order)
     assert.equal(root, calls[1].cfg.addon_path)
   end)
 

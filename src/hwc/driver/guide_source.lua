@@ -47,11 +47,18 @@ local function register_faction(line)
   return nil
 end
 
+-- Whether a guide registered for `guide_faction` (RegisterGuide's fifth
+-- argument, nil when absent) loads for a `faction` character: the engine
+-- rejects one for neither the player's faction nor Neutral
+-- (WoWPro_GuideRegistry.lua:266).
+function M.loads_for(guide_faction, faction)
+  return guide_faction == nil or guide_faction == faction or guide_faction == "Neutral"
+end
+
 -- { [gid] = rel_file } from the RegisterGuide('<gid>' calls under `dir`
 -- (default WoWPro_Leveling/Forever), rel_file relative to addon_path. With a
--- faction, a guide registered for the other faction is left out, as the engine
--- rejects it (WoWPro_GuideRegistry.lua:266: neither the player's faction nor
--- Neutral); the Alliance and Horde Zephras Isle files share one GID.
+-- faction, a guide that doesn't load for it (M.loads_for) is left out; the
+-- Alliance and Horde Zephras Isle files share one GID.
 function M.index(addon_path, dir, faction)
   local root = addon_path .. "/" .. (dir or LEVELING_DIR)
   local out = {}
@@ -60,22 +67,22 @@ function M.index(addon_path, dir, faction)
     for _, line in ipairs(M.read_lines(path) or {}) do
       local gid = register_gid(line)
       local gf = gid and faction and register_faction(line)
-      local other = gf and gf ~= faction and gf ~= "Neutral"
-      if gid and not other and not out[gid] then out[gid] = path:sub(#addon_path + 2) end
+      if gid and M.loads_for(gf, faction) and not out[gid] then out[gid] = path:sub(#addon_path + 2) end
     end
   end
   return out
 end
 
--- The guides the Forever TOC loads, in load order: { gid, rel } per RegisterGuide
--- call (every line scanned) in each non-skipped .lua file, rel relative to addon_path.
+-- The guides the Forever TOC loads, in load order: { gid, rel, faction } per
+-- RegisterGuide call (every line scanned) in each non-skipped .lua file, rel
+-- relative to addon_path, faction RegisterGuide's fifth argument (nil when absent).
 function M.toc_guides(addon_path)
   local out = {}
   for _, e in ipairs(toc.files(addon_path, "WoWPro_Leveling/WoWPro_Leveling.toc", "Forever")) do
     if not e.skipped and e.rel:lower():match("%.lua$") then
       for _, line in ipairs(M.read_lines(e.path) or {}) do
         local gid = register_gid(line)
-        if gid then out[#out + 1] = { gid = gid, rel = e.rel } end
+        if gid then out[#out + 1] = { gid = gid, rel = e.rel, faction = register_faction(line) } end
       end
     end
   end

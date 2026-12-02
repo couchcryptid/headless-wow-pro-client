@@ -291,7 +291,12 @@ local STUCK = {
   ["guide-cycle"] = { 'Guide loops back to %s',
     "Finishing this step sent the run to another guide, and WoWPro then came back to this same step, "
       .. "which would only send it away again; the run stopped here." },
-  ["load-guide-failed"] = { "Next guide didn't load", "WoWPro didn't load the next guide in the chain, so the run stopped." },
+  ["load-guide-failed"] = { "Guide didn't load",
+    "WoWPro didn't load the guide the run clicked in the guide list, so the run stopped." },
+  -- driver/run.lua Driver:open: the addon switched away from an --include guide partway.
+  ["left-listed-guide"] = { "Guide left before its end",
+    "WoWPro switched to another guide partway through this --include guide, so the run went on "
+      .. "to the next listed guide and the rest of this one wasn't played." },
 }
 
 function text.title(f)

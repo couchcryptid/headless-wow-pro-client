@@ -1469,6 +1469,146 @@ describe("driver.run", function()
       assert.equal(require("hwc.world.xp").CAP_LEVEL, log.jumps[1].level_after)
     end)
 
+    -- --include lists guides (opts.order): the driver clicks each wherever it
+    -- sits, plays it to its end, then moves to the next listed guide.
+    describe("listed guides (opts.order)", function()
+      -- chain() plus G4, a guide no other guide links to (it links to G1).
+      local function with_g4()
+        local guides = chain()
+        guides.G4 = { startlevel = 10, next_gid = "G1", file = "g4.lua", steps = {
+          { action = "R", name = "d" }, { action = "D", name = "Done" },
+        } }
+        local script = { G1 = SCRIPT.G1, G2 = SCRIPT.G2, G3 = SCRIPT.G3,
+          G4 = { { complete = { 1 }, done = true, switch = "G1" } } }
+        return guides, script
+      end
+      local function play_order(order, o)
+        o = o or {}
+        local guides, script = with_g4()
+        local world = fx.fake_world()
+        world.player.level = o.level or 1
+        local E = fx.scripted_engine(guides, script, "G1", world)
+        if o.no_start then E.cur_gid = nil end
+        if o.load then E.load_guide = o.load end
+        local included = {}
+        for _, g in ipairs(order) do included[g] = true end
+        local log = run.drive({ engine = E, world = world,
+          cfg = { race = "Dwarf", class = "WARRIOR", starting_level = o.starting_level },
+          errors = {}, missing_order = {}, addon = { path = "/x" } },
+          { perform = E.perform, included = included, order = order })
+        return log, E, world
+      end
+
+      it("clicks a guide no chain reaches and plays only it", function()
+        local log, E = play_order({ "G4" })
+        assert.same({ "G4" }, E.loaded)
+        assert.same({ "G4" }, log.guides)
+        assert.same({ "G4" }, log.clicks)
+        assert.same({}, log.jumps)
+        assert.equal("no-next-guide", log.stop.reason)
+      end)
+
+      it("stops at the last listed guide's end instead of following its next link", function()
+        local log, E = play_order({ "G2" })
+        assert.same({ "G2" }, E.loaded)
+        assert.same({ "G2" }, log.guides)
+        assert.equal("no-next-guide", log.stop.reason)
+      end)
+
+      it("plays the listed guides in the order given, clicking each unlinked one", function()
+        local log, E = play_order({ "G4", "G2" })
+        assert.same({ "G4", "G2" }, E.loaded)
+        assert.same({ "G4", "G2" }, log.guides)
+        assert.same({ "G4", "G2" }, log.clicks)
+        assert.equal("no-next-guide", log.stop.reason)
+      end)
+
+      it("takes the addon's own switch when it lands on the next listed guide", function()
+        local log, E = play_order({ "G2", "G3" })
+        assert.same({ "G2" }, E.loaded)
+        assert.same({ "G2", "G3" }, log.guides)
+        assert.same({ "G2" }, log.clicks)
+      end)
+
+      it("moves on from a listed guide that ends with no next guide", function()
+        local log, E = play_order({ "G3", "G4" })
+        assert.same({ "G3", "G4" }, E.loaded)
+        assert.same({ "G3", "G4" }, log.guides)
+      end)
+
+      it("closes each listed guide as finished", function()
+        local log = play_order({ "G4", "G2" })
+        local finished = {}
+        for _, g in ipairs(log.guide_levels) do finished[g.gid] = g.finished end
+        assert.same({ G4 = true, G2 = true }, finished)
+      end)
+
+      it("raises the level to the first guide's start level only", function()
+        local _, _, world = play_order({ "G4" })
+        assert.equal(10, world.player.level)
+        local _, _, w2 = play_order({ "G1", "G4" })
+        assert.equal(1, w2.player.level)
+      end)
+
+      it("enters at exactly the starting level when one is given", function()
+        local _, _, world = play_order({ "G4" }, { level = 5, starting_level = 5 })
+        assert.equal(5, world.player.level)
+        assert.same({}, world.xp_records)
+      end)
+
+      it("clicks the first guide when the addon loaded none at boot", function()
+        local log, E = play_order({ "G4" }, { no_start = true, level = 8, starting_level = 8 })
+        assert.same({ "G4" }, E.loaded)
+        assert.same({ "G4" }, log.guides)
+      end)
+
+      it("records the first click failing and plays nothing", function()
+        local log = play_order({ "G4", "G2" }, { load = function(self, gid)
+          self.loaded[#self.loaded + 1] = gid; return false, "boom" end })
+        assert.same({}, log.guides)
+        assert.equal("no-step", log.stop.reason)
+        local stuck = signals(log, "stuck")
+        assert.equal("load-guide-failed", stuck[1].reason)
+        assert.equal("G4", stuck[1].gid)
+        assert.equal("boom", stuck[1].message)
+      end)
+
+      -- The addon leaving a listed guide partway (e.g. a J step to a side guide):
+      -- recorded, the guide closed as unfinished, and the next listed guide played.
+      it("records a listed guide the addon leaves before its end and moves on", function()
+        local guides, script = with_g4()
+        guides.G4.steps = { { action = "R", name = "d" }, { action = "R", name = "e" }, { action = "D", name = "Done" } }
+        script.G4 = { { complete = { 1 }, switch = "G1" } }
+        local world = fx.fake_world()
+        local E = fx.scripted_engine(guides, script, "G1", world)
+        local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
+          errors = {}, missing_order = {}, addon = { path = "/x" } },
+          { perform = E.perform, order = { "G4", "G2" } })
+        local stuck = signals(log, "stuck")
+        assert.equal(1, #stuck)
+        assert.equal("left-listed-guide", stuck[1].reason)
+        assert.equal("G4", stuck[1].gid)
+        assert.equal("G1", stuck[1].to)
+        assert.same({ "G4", "G2" }, log.guides)
+        local finished = {}
+        for _, g in ipairs(log.guide_levels) do finished[g.gid] = g.finished end
+        assert.same({ G4 = false, G2 = true }, finished)
+      end)
+
+      it("stops with load-guide-failed when a click doesn't load the guide", function()
+        local log = play_order({ "G4", "G2" }, { load = function(self, gid)
+          self.loaded[#self.loaded + 1] = gid
+          if gid == "G2" then return false, "boom" end
+          self.cur_gid = gid; self:settle(); return true
+        end })
+        assert.same({ "G4" }, log.guides)
+        assert.equal("no-step", log.stop.reason)
+        local stuck = signals(log, "stuck")
+        assert.equal("load-guide-failed", stuck[1].reason)
+        assert.equal("G2", stuck[1].gid)
+      end)
+    end)
+
     it("stops with load-guide-failed when the engine does not load the guide", function()
       local guides = chain()
       local world = fx.fake_world()
