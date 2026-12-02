@@ -314,6 +314,31 @@ describe("actions.perform: C/K", function()
     assert.is_true(w.log:is_complete(92010))
   end)
 
+  -- 40_44_Riverglades K Scaldaron|AVAILABLE|95935|L|271612 1|S!US| and Dun Morogh
+  -- C Beer Basted Boar Ribs|AVAILABLE|384|L|2886 6|S!US|: no QID, so the L tag is the work.
+  -- The loot is dropped by kills, so it earns their XP as an item objective's does; without
+  -- it the quest's own C step later finds the items held and credits no kills either.
+  describe("with no QID and an L tag", function()
+    it("loots the L item, credits its drop-kill XP and fires BAG_UPDATE", function()
+      local ctx, E, w = setup()
+      local o = actions.perform(ctx, step("K", {}, { lootitem = { [5001] = 2 } }))
+      assert.are.equal("acted", o.kind)
+      assert.are.equal("no-qid", o.reason)
+      assert.are.equal(2, w.player.bags[5001])
+      assert.are.same({ "BAG_UPDATE" }, names(E))
+      assert.is_true(o.levels > 0) -- same 2 pelts as the item-objective spec below: enough to ding
+    end)
+
+    it("credits kills only for the items still short", function()
+      local ctx, E, w = setup()
+      w.player:add_item(5001, 2)
+      local xp = w.player.xp
+      local o = actions.perform(ctx, step("C", {}, { lootitem = { [5001] = 2 } }))
+      assert.are.equal(xp, w.player.xp)
+      assert.are.equal(0, o.levels)
+    end)
+  end)
+
   it("adds the items of an item objective, credits drop-kill XP and fires BAG_UPDATE(0)", function()
     local ctx, E, w = setup()
     actions.perform(ctx, step("A", { 179 }))
