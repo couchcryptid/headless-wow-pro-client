@@ -420,6 +420,27 @@ describe("driver.run", function()
     }, log.rank_skips)
   end)
 
+  -- A step the rank doesn't hide whose prerequisite's accept it does hide: the guide offers a
+  -- quest that can't be taken at this rank. The signal names the cause, wherever the
+  -- prerequisite's accept sits in the guide.
+  it("names the rank-hidden accept behind a never-shown accept's unmet prerequisite", function()
+    local PRE = "NextStep:PRE&(3): A mandatory prereq was not met: 3"
+    local one = { action = "A", name = "Part One", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true }
+    local two = { action = "A", name = "Part Two", qids = { 4 }, why = PRE, hidden = true }
+    local other = { action = "A", name = "Other", qids = { 9 }, why = "NextStep:PRE&(8): A mandatory prereq was not met: 8", hidden = true }
+    for _, order in ipairs({ { one, two, other }, { two, other, one } }) do
+      local steps = { { action = "R", name = "a" }, order[1], order[2], order[3] }
+      local log = drive(one_guide(steps), { G1 = { { complete = { 1 } }, nil, nil, nil, { complete = { 5 }, done = true } } })
+      local hidden = signals(log, "never-shown-accept")
+      assert.equal(2, #hidden)
+      local by = {}
+      for _, h in ipairs(hidden) do by[h.name] = h end
+      local line = order[1] == one and 102 or 104
+      assert.same({ rank = 3, played = 2, file = "g1.lua", line = line }, by["Part Two"].pre_rank)
+      assert.is_nil(by["Other"].pre_rank)
+    end
+  end)
+
   it("tells a step the guide rank hides from one it shows", function()
     local hides = require("hwc.driver.run").hidden_by_rank
     for _, c in ipairs({

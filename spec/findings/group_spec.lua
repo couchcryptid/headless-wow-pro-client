@@ -56,11 +56,13 @@ describe("group.findings", function()
   it("passes the chain parts through to the finding", function()
     local sig = { signal = "never-shown-accept", gid = "G1", file = "f", line = 1, action = "A", name = "L", qid = 1030,
       chain = { part = 9, total = 11 }, pre_qname = "L", pre_chain = { part = 8, total = 11 },
+      pre_rank = { rank = 2, played = 1, file = "f", line = 7 },
       missing_chain = { ["1029"] = { part = 8, total = 11 } } }
     local f = group.findings({ runlog("Dwarf", "WARRIOR", { sig }) })[1]
     assert.same({ part = 9, total = 11 }, f.chain)
     assert.equal("L", f.pre_qname)
     assert.same({ part = 8, total = 11 }, f.pre_chain)
+    assert.same({ rank = 2, played = 1, file = "f", line = 7 }, f.pre_rank)
     assert.same({ ["1029"] = { part = 8, total = 11 } }, f.missing_chain)
   end)
 

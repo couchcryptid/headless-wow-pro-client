@@ -229,9 +229,13 @@ uses its default of 2.
 
 An accept the rank hides is the setting working, so it is not a "never offered"
 finding: the run log lists it under `rank_skips`, and the report's "About this
-run" section names the rank played and counts the accepts it hid. A quest that
-follows a rank-hidden one but carries no `|RANK|` of its own is still reported,
-since the guide offers it at a rank where it can never show. To check a guide
+run" section names the rank played and counts the accepts it hid.
+
+A step the rank doesn't hide whose prerequisite's accept it does hide is still a
+finding, since the guide offers a quest that can never show at that rank. Its
+title ends "its prerequisite is hidden by the guide rank", and the sentence
+names the hidden accept's line and `RANK`: the two steps are ranked
+inconsistently. To check a guide
 at every rank, run it three times:
 
 ```sh

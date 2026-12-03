@@ -182,6 +182,25 @@ describe("text.title and text.sentence (design spec §4.7)", function()
       assert.equal('"Raene\'s Cleansing" (9/11) is never offered', t)
       assert.matches('quest 1029 "Raene\'s Cleansing" (8/11), is never completed.', s, 1, true)
     end)
+    it("a never-shown-accept whose prerequisite the guide rank hid names the cause", function()
+      local base = { signal = "never-shown-accept", name = "Vyrin's Revenge", qid = 531, file = "ek.lua", line = 404,
+        why = "NextStep:PRE&(271): A mandatory prereq was not met: 271", pre_qname = "Vyrin's Revenge" }
+      local function sentence(pre_rank)
+        local f = {}
+        for k, v in pairs(base) do f[k] = v end
+        f.pre_rank = pre_rank
+        local t, s = both(F(f))
+        return t, s
+      end
+      local t, s = sentence({ rank = 2, played = 1, file = "ek.lua", line = 348 })
+      assert.equal('"Vyrin\'s Revenge" is never offered: its prerequisite is hidden by the guide rank', t)
+      assert.equal("The guide tells you to accept this quest, but WoWPro hides the step because its prerequisite, "
+        .. 'quest 271 "Vyrin\'s Revenge", is never taken: the accept for it (line 348) is RANK 2, which guide rank 1 '
+        .. "hides. This step isn't hidden at rank 1, so the two steps are ranked inconsistently.", s)
+      local _, other = sentence({ rank = -3, played = 2, file = "intro.lua", line = 12 })
+      assert.matches("the accept for it (intro.lua line 12) is RANK -3 (shown at rank 3 only), which guide rank 2 hides.",
+        other, 1, true)
+    end)
     it("a prerequisite why with no space after the colon still names the id", function()
       local f = F({ signal = "never-shown-accept", name = "Next", qid = 5, why = "x not met:77" })
       assert.matches("prerequisite, quest 77, is never", text.sentence(f, ONE), 1, true)

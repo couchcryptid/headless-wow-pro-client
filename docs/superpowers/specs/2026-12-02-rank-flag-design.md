@@ -109,9 +109,15 @@ this one rule.
   only accepts raise `never-shown-accept`.
 - **Report**: the header carries `rank_skipped` (distinct guide lines) and the
   rank note adds "The N accepts it hides aren't listed as findings."
-- **Not covered, on purpose**: an untagged accept whose prerequisite the rank
-  hid (Eastern Kingdom's "Vyrin's Revenge" 2/2 at rank 1) stays a finding. The
-  guide offers it at a rank where it cannot show.
+- **Misranked follow-ons stay findings and name the cause**: an accept the rank
+  doesn't hide whose unmet prerequisite's accept it does hide (Eastern Kingdom's
+  "Vyrin's Revenge" 2/2 at rank 1: line 404 has no `RANK`, its prerequisite's
+  accept on line 348 is `RANK|2`). `Driver:rank_hidden_prerequisite` looks the
+  prerequisite (the id in the engine's "not met: N" reason) up in
+  `RunLog.rank_skips`, this guide's and earlier guides', and sets
+  `pre_rank = { rank, played, file, line }` on the signal. The finding's title
+  ends "its prerequisite is hidden by the guide rank" and its sentence names the
+  line, the `RANK` and the rank played.
 - **Effect on default runs**: rank-2 runs lose the `never-shown-accept` findings
   for `|RANK|3|` accepts (Elwynn's "The Big Picture").
 
