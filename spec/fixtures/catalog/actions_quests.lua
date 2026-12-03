@@ -44,5 +44,11 @@ QUESTS[92105] = { name = "Fixture Parley", questLevel = 1, requiredLevel = 1, ob
 XP[92105] = { 1, 50 }
 QUESTS[92106] = { name = "Fixture More Charms", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm" } } }, objectivesText = { "Get 30 Fixture Charm." } }
 XP[92106] = { 1, 50 }
+-- Objectives QuestieDB marks as no kill: Shadowmancers tamed (icon 17 interact), Charms
+-- given by talking (icon 5 talk).
+QUESTS[92107] = { name = "Fixture Taming", questLevel = 1, requiredLevel = 1, objectives = { { { 2102, "Fixture Shadowmancer", 17 } } }, objectivesText = { "Get 8 Fixture Shadowmancer." } }
+XP[92107] = { 1, 50 }
+QUESTS[92108] = { name = "Fixture Charm Talk", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm", 5 } } }, objectivesText = { "Get 5 Fixture Charm." } }
+XP[92108] = { 1, 50 }
 
 return { quests = QUESTS, xp = XP }

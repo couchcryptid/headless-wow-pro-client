@@ -237,13 +237,28 @@ local function name_of(self, kind, id)
   return rec and rec.name
 end
 
+-- How an objective is done, from the icon QuestieDB gives it (QuestieDB/src/corrections/
+-- enum/icons.lua). 0 or none means QuestieDB's default for the group (slay a creature,
+-- loot an item), so it gives no `how`. kills.objective_kills pays no kills for the
+-- ones that are not slay or loot (5561 Kodo Roundup: kodos tamed, icon 17).
+local OBJECTIVE_HOW = { [1] = "slay", [2] = "loot", [3] = "event", [4] = "object", [5] = "talk",
+  [17] = "interact", [19] = "mount" }
+
 -- QuestieDB objective groups by index: 1 creature, 2 object, 3 item,
--- 4 reputation, 5 kill credit, 6 spell.
+-- 4 reputation, 5 kill credit, 6 spell. Also returns { index, icon } for each icon
+-- OBJECTIVE_HOW does not know.
 local function questie_objectives(self, ob)
-  local out = {}
+  local out, unknown = {}, {}
+  local function add(o, icon)
+    out[#out + 1] = o
+    if icon ~= nil and icon ~= 0 then
+      o.how = OBJECTIVE_HOW[icon]
+      if not o.how then unknown[#unknown + 1] = { index = #out, icon = icon } end
+    end
+  end
   local function simple(group, kind)
     for _, e in ipairs(ob[group] or {}) do
-      out[#out + 1] = { kind = kind, ids = { e[1] }, count = 1, count_assumed = true, text = e[2] or name_of(self, kind, e[1]) }
+      add({ kind = kind, ids = { e[1] }, count = 1, count_assumed = true, text = e[2] or name_of(self, kind, e[1]) }, e[3])
     end
   end
   simple(1, "npc")
@@ -256,20 +271,20 @@ local function questie_objectives(self, ob)
   -- credit NPC's name, which reads like one named NPC (94489: 7 druids healed).
   for _, e in ipairs(ob[5] or {}) do
     local ids = copy_array(e[1])
-    out[#out + 1] = { kind = "npc", ids = ids, count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]),
-      credit = { npc = e[2], npcs = #ids } }
+    add({ kind = "npc", ids = ids, count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]),
+      credit = { npc = e[2], npcs = #ids } }, e[4])
   end
   for _, e in ipairs(ob[6] or {}) do
     out[#out + 1] = { kind = "other", ids = {}, count = 1, count_assumed = true, text = e[2] or ("Spell " .. tostring(e[1])) }
   end
-  return out
+  return out, unknown
 end
 
 local function objectives_for(self, qrec)
   if qrec and type(qrec.objectives) == "table" then
     return questie_objectives(self, qrec.objectives)
   end
-  return {}
+  return {}, {}
 end
 
 -- ---------- quests ----------
@@ -418,7 +433,11 @@ local function build_quest(self, id)
   quest.pre_single = sorted_values(q.preQuestSingle)
   quest.pre_group = sorted_values(q.preQuestGroup)
   quest.next_in_chain = nz(q.nextQuestInChain)
-  quest.objectives = objectives_for(self, q)
+  local unknown_icons
+  quest.objectives, unknown_icons = objectives_for(self, q)
+  for _, u in ipairs(unknown_icons) do
+    note("objective " .. u.index .. " has an unknown QuestieDB icon " .. tostring(u.icon))
+  end
   quest.starter, quest.starter_kind = starter_of(q.startedBy)
   quest.ender, quest.ender_kind = starter_of(q.finishedBy)
   -- QuestieDB sourceItemId: "item provided by quest starter" (the client puts it in the bags on accept).

@@ -117,10 +117,10 @@ local function item_kills(catalog, objective)
 end
 
 -- Ruling AC: is an npc objective's NPC someone the player talks to rather than
--- kills? QuestieDB's objective groups cannot tell: its creatureObjective is a kill
--- ("If text is nil the default '<Name> slain x/y' is used", foreverQuestDB.lua:22),
--- and Forever's talk-to objectives (e.g. 96044 -> Tognus Flintfire, 96629 ->
--- Gremlock Pilsnor) come from it as creature objectives too. So a heuristic decides, flagged in the
+-- kills? An objective's QuestieDB icon (the catalog's `how`) says so when it gives one
+-- (kills.is_kill_objective); most creature objectives give none (icon 0, QuestieDB's
+-- default "slain"), and Forever's talk-to objectives (e.g. 96044 -> Tognus Flintfire,
+-- 96629 -> Gremlock Pilsnor) are among them. For those a heuristic decides, flagged in the
 -- findings gaps: the quest's starter or ender NPC; an NPC with no level range; or,
 -- beyond the ruling's two tests (which miss both examples above: neither quest has a
 -- starter/ender on record and both NPCs have levels), a service NPC, one with any
@@ -135,17 +135,27 @@ local function talk_to(npc, quest)
   return false
 end
 
+-- Objective icons that are no kill: the mob is tamed, used, spoken to, ridden, or the
+-- item handed over (catalog OBJECTIVE_HOW).
+local NOT_KILLED = { event = true, object = true, talk = true, interact = true, mount = true }
+
+-- Whether an npc or item objective can be done by killing, by its `how`. kill_share
+-- asks this too, so a shared kill never moves an objective that pays no kills.
+function kills.is_kill_objective(objective)
+  return (objective.kind == "npc" or objective.kind == "item") and not NOT_KILLED[objective.how]
+end
+
 -- { npc_id, level, elite, count } for a kill/drop objective, or nil when it yields no
--- kill XP (quest, optional, lets a talk-to NPC objective be told from a kill).
+-- kill XP (quest, optional, lets a talk-to NPC objective be told from a kill when
+-- QuestieDB gives no `how`).
 function kills.objective_kills(catalog, objective, quest)
+  if not kills.is_kill_objective(objective) then return nil end
   if objective.kind == "npc" then
     local npc = catalog:npc(objective.ids and objective.ids[1])
-    if not npc or talk_to(npc, quest) then return nil end
+    if not npc or (objective.how ~= "slay" and talk_to(npc, quest)) then return nil end
     return result(npc, objective.count or 1)
-  elseif objective.kind == "item" then
-    return item_kills(catalog, objective)
   end
-  return nil
+  return item_kills(catalog, objective)
 end
 
 -- Credits k.count kills, flooring each kill and recomputing at the current level. Returns xp, levels.

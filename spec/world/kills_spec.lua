@@ -119,6 +119,29 @@ describe("kills.objective_kills: talk-to NPCs", function()
   end)
 end)
 
+-- QuestieDB's objective icon (catalog `how`) says when an objective is no kill.
+describe("kills.objective_kills: the objective's how", function()
+  it("credits no kills for an ordinary mob the objective interacts with", function()
+    for _, how in ipairs({ "interact", "event", "object", "talk", "mount" }) do
+      assert.is_nil(kills.objective_kills(catalog, { kind = "npc", ids = { 10 }, count = 2, how = how }), how)
+    end
+  end)
+  it("credits a slay objective's kills even for an NPC the talk-to heuristic refuses", function()
+    assert.same({ npc_id = 13, level = 30, elite = false, count = 1 },
+      kills.objective_kills(catalog, { kind = "npc", ids = { 13 }, count = 1, how = "slay" }))
+  end)
+  it("credits no drop kills for an item the objective is given by talking", function()
+    assert.is_nil(kills.objective_kills(catalog, { kind = "item", ids = { 100 }, count = 1, how = "talk" }))
+    assert.is_not_nil(kills.objective_kills(catalog, { kind = "item", ids = { 100 }, count = 1, how = "loot" }))
+  end)
+  it("is_kill_objective says whether the how allows kills", function()
+    assert.is_true(kills.is_kill_objective({ kind = "npc" }))
+    assert.is_true(kills.is_kill_objective({ kind = "item", how = "loot" }))
+    assert.is_false(kills.is_kill_objective({ kind = "npc", how = "interact" }))
+    assert.is_false(kills.is_kill_objective({ kind = "object" }))
+  end)
+end)
+
 describe("kills.credit", function()
   it("10 level-1 kills at level 1: 8 x 50 levels up, then 2 x 44 (brief said 500/100, which ignores the recompute)", function()
     local p = new_player()

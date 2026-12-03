@@ -68,7 +68,8 @@ function KillShare:share_objective(qid, index, obj, npc_id, n, skip_item, shared
       if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
       return false, true
     end
-  elseif obj.kind == "item" and obj.ids and obj.ids[1] and obj.ids[1] ~= skip_item then
+  elseif obj.kind == "item" and obj.ids and obj.ids[1] and obj.ids[1] ~= skip_item
+      and kills.is_kill_objective(obj) then
     local listed, rate, stack = kills.dropper_rate(w.catalog, obj.ids[1], npc_id)
     if listed then
       local k = key(qid, index, rate, stack)

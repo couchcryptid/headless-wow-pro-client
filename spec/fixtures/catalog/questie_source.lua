@@ -55,6 +55,13 @@ QUESTS[1017] = { name = "Fixture Credit No Group", requiredLevel = 1, questLevel
   objectives = { nil, nil, nil, nil, { { nil, 2003 } } } }
 QUESTS[1018] = { name = "Fixture Credit Outside Group", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, nil, nil, { { { 2001 }, 2003 } } } }
+-- QuestieDB objective icons (the last field of an objective entry; 0 is "none given"):
+-- 17 interact, 5 talk. 1020's icon 42 is not one QuestieDB defines.
+QUESTS[1019] = { name = "Fixture Icons", requiredLevel = 1, questLevel = 5,
+  objectives = { { { 2101, "Fixture Raider", 17 }, { 2102, "Fixture Shadowmancer", 0 } }, nil,
+    { { 5101, "Fixture Charm", 5 } }, nil, { { { 2101, 2103 }, 2101, nil, 17 } } } }
+QUESTS[1020] = { name = "Fixture Unknown Icon", requiredLevel = 1, questLevel = 5,
+  objectives = { { { 2101, "Fixture Raider", 42 } } } }
 QUESTS[1016] = { name = "Fixture Two Removed", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5020, "Fixture Note" }, { 5001, "Fixture Pelt" } } },
   objectivesText = { "Bring 3 Fixture Pelts." } }

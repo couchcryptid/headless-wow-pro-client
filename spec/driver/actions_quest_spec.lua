@@ -680,6 +680,17 @@ describe("shared kill credit", function()
     assert.same({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE" }, names(E))
   end)
 
+  it("a C step completes an objective QuestieDB marks as no kill, with no kills and no XP", function()
+    local ctx, _, w = setup()
+    actions.perform(ctx, step("A", { 92107 }))
+    local before = #w.events
+    local o = actions.perform(ctx, step("C", { 92107 }))
+    assert.equal("acted", o.kind)
+    assert.equal(8, w.log:have(92107, 1))
+    assert.is_nil(o.kills)
+    for i = before + 1, #w.events do assert.are_not.equal("xp", w.events[i].kind) end
+  end)
+
   it("a file rate with a stack sets the kills and is named in the outcome", function()
     local ctx = setup(nil, nil, { counts = true })
     actions.perform(ctx, step("A", { 92104 }))                 -- 4 sigils: 2 drops of 2 at 0.5

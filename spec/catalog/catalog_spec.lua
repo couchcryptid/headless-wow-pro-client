@@ -214,6 +214,22 @@ describe("catalog (fixtures)", function()
     assert.is_nil(cat:quest(1013).objectives[1].credit)
   end)
 
+  it("says how an objective is done from its QuestieDB icon, nothing for icon 0", function()
+    local o = cat:quest(1019).objectives
+    assert.equal("interact", o[1].how)
+    assert.is_nil(o[2].how)
+    assert.equal("talk", o[3].how)
+    assert.equal("interact", o[4].how)
+    assert.same({ 2101, 2103 }, o[4].ids)
+    assert.is_nil(cat:quest(1001).objectives[1].how)
+  end)
+
+  it("notes an icon QuestieDB does not define and leaves how out", function()
+    local q = cat:quest(1020)
+    assert.is_nil(q.objectives[1].how)
+    assert.is_true(has_note(q, "objective 1 has an unknown QuestieDB icon 42"))
+  end)
+
   it("keeps a kill-credit objective with no NPC list, as a credit for 0 NPCs", function()
     local o = cat:quest(1017).objectives[1]
     assert.are.same({}, o.ids)
