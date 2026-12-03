@@ -232,7 +232,7 @@ function Driver:open(gid)
       info.steps[i] = { action = s.action, name = s.name, qids = copy_array(s.qids), line = s.line,
         ordinal = s.ordinal, dungeon = s.tags and s.tags.dungeon ~= nil, prof = s.tags and s.tags.prof,
         use = s.tags and s.tags.use, loot = s.tags and s.tags.lootitem, optional = s.tags and s.tags.optional,
-        rep = s.rep }
+        rank = s.tags and s.tags.rank, rep = s.rep }
       if s.action == "A" then info.accepts[#info.accepts + 1] = i end
       if s.action == "U" and s.tags and s.tags.use and s.tags.lootitem then info.uses[#info.uses + 1] = i end
     end
@@ -401,10 +401,15 @@ function Driver:close(gid, full)
   local function unshown(i)
     return not info.seen[i] and i < limit and not run.already_done(info.why[i])
   end
+  local rank = self.E:rank()
   for _, i in ipairs(info.accepts) do
     local s = info.steps[i]
     if unshown(i) and not self:taken(s.qids) and not self:lacks_profession(s) then
-      if s.dungeon and self.E:completed(i, gid) then
+      if run.hidden_by_rank(s.rank, rank) then
+        -- The guide rank hid it (hwc run --rank): the setting working, so run info, not a signal.
+        local r = self.log.rank_skips
+        r[#r + 1] = { gid = gid, file = info.file, line = s.line, qid = s.qids[1], name = s.name, rank = tonumber(s.rank) }
+      elseif s.dungeon and self.E:completed(i, gid) then
         -- Skip Dungeon Quests completed it unshown: run info, not a signal.
         local d = self.log.dungeon_skips
         d[#d + 1] = { gid = gid, file = info.file, line = s.line, qid = s.qids[1], name = s.name }
@@ -531,6 +536,15 @@ function Driver:lacks_profession(step)
   local proflvl = (lvl == "*") and 101 or (tonumber(lvl or exp) or 1)
   if proflvl == 0 then return false end
   return not self.W.player:knows_skill(name)
+end
+
+-- Whether the guide rank hides a step, as NextStep decides it (WoWPro_Broker.lua:3594-3610):
+-- a RANK above the rank is skipped, and a negative RANK shows only at exactly that rank.
+-- step_rank is the step's RANK tag (a string, or nil); rank is WoWPro.GuideRank's number.
+function run.hidden_by_rank(step_rank, rank)
+  local r = tonumber(step_rank)
+  if not r or not rank then return false end
+  return (r < 0 and -r ~= rank) or r > rank
 end
 
 function run.already_done(why)
@@ -1057,6 +1071,8 @@ function run.drive(ctx, opts)
     -- still a never-shown-accept.
     skip_dungeons = ctx.engine:skip_dungeons(),
     dungeon_skips = {},
+    -- Accepts the guide rank hid (Driver:close): run info, like dungeon_skips.
+    rank_skips = {},
     carried = {},
     -- Actions the player takes off-guide: { gid, file, line, qid, action = "U",
     -- for_line = <the T step's line>, events, levels } (Driver:perform_offguide).

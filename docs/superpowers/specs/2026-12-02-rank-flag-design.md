@@ -94,6 +94,27 @@ full design.
 - Ranks 1 and 3 have never been played by hwc. Expect new findings from those
   routes; they are the point of the flag, not regressions.
 
+## Addendum (2026-12-02): rank-hidden accepts
+
+The final review found that `Driver:close` reported every accept the rank hid
+as `never-shown-accept` (at rank 1 the `|RANK|2|` accepts; at rank 2, already on
+`main`, the `|RANK|3|` ones). That is the setting working, not a guide defect.
+The user chose to fix it on this branch, which lifts the anti-goal above for
+this one rule.
+
+- **Rule** (`driver/run.lua`): `run.hidden_by_rank(step_rank, rank)` mirrors
+  NextStep (`WoWPro_Broker.lua:3594-3610`). An unshown accept it is true for goes
+  to `RunLog.rank_skips` (`{ gid, file, line, qid, name, rank }`) and raises no
+  signal. It is checked before the dungeon rule. Only accepts are covered, as
+  only accepts raise `never-shown-accept`.
+- **Report**: the header carries `rank_skipped` (distinct guide lines) and the
+  rank note adds "The N accepts it hides aren't listed as findings."
+- **Not covered, on purpose**: an untagged accept whose prerequisite the rank
+  hid (Eastern Kingdom's "Vyrin's Revenge" 2/2 at rank 1) stays a finding. The
+  guide offers it at a rank where it cannot show.
+- **Effect on default runs**: rank-2 runs lose the `never-shown-accept` findings
+  for `|RANK|3|` accepts (Elwynn's "The Big Picture").
+
 ## Left to the builder
 
 - Where the rank note in the CLI help sits, and its wording.

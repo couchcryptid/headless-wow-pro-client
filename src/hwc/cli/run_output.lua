@@ -74,10 +74,10 @@ local function carried_quests(log)
   return #carried > 0 and carried or nil
 end
 
--- Distinct dungeon guide lines Skip Dungeon Quests skipped.
-local function dungeon_skips(log)
+-- Distinct guide lines in a RunLog skip list (dungeon_skips, rank_skips).
+local function skip_lines(skips)
   local seen, n = {}, 0
-  for _, d in ipairs(log.dungeon_skips or {}) do
+  for _, d in ipairs(skips or {}) do
     local k = tostring(d.file) .. ":" .. tostring(d.line)
     if not seen[k] then seen[k] = true; n = n + 1 end
   end
@@ -124,9 +124,9 @@ function output.write(run)
   local header = {
     scope = run.scope, date = run.date, addon = raw.addon, catalog = (raw.catalog or {}).sources,
     client = { commit = client.commit, dirty = client.dirty },
-    matrix = { combos = { label } }, rank = raw.rank,
+    matrix = { combos = { label } }, rank = raw.rank, rank_skipped = skip_lines(raw.rank_skips),
     carried = carried_quests(raw),
-    dungeons = raw.skip_dungeons ~= nil and { skip = raw.skip_dungeons, skipped = dungeon_skips(raw) } or nil,
+    dungeons = raw.skip_dungeons ~= nil and { skip = raw.skip_dungeons, skipped = skip_lines(raw.dungeon_skips) } or nil,
     filters = filters,
     played = filters and played_gids(log) or nil,
     jumped = jumped_gids(log),

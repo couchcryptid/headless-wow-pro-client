@@ -227,12 +227,11 @@ hwc saves it where the slider does (`WoWProCharDB.Rank[1]`), so the addon's own
 `WoWPro.GuideRank` picks it up. Without the flag nothing is saved and the addon
 uses its default of 2.
 
-Known limit: hwc doesn't yet tell a step the rank hid from one the guide never
-offered. An accept hidden by the rank is reported as a "never offered" finding
-(at rank 1, the `|RANK|2|` accepts; at rank 2, the `|RANK|3|` ones), and its
-reason reads `SkippedStep`, not the rank.
-
-The report's "About this run" section names the rank played. To check a guide
+An accept the rank hides is the setting working, so it is not a "never offered"
+finding: the run log lists it under `rank_skips`, and the report's "About this
+run" section names the rank played and counts the accepts it hid. A quest that
+follows a rank-hidden one but carries no `|RANK|` of its own is still reported,
+since the guide offers it at a rank where it can never show. To check a guide
 at every rank, run it three times:
 
 ```sh

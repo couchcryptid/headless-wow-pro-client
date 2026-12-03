@@ -397,6 +397,41 @@ describe("driver.run", function()
     assert.same({ { gid = "G1", file = "g1.lua", line = 102, qid = 3, name = "Deadmines" } }, log.dungeon_skips)
   end)
 
+  -- The guide rank hides a step whose RANK is above it, and a negative RANK at any other
+  -- rank (WoWPro_Broker.lua:3594-3610). That is the setting working: run info, not a signal.
+  it("records an unshown accept the guide rank hides as a rank skip, not a signal", function()
+    local steps = {
+      { action = "R", name = "a" },
+      { action = "A", name = "Above", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true },
+      { action = "A", name = "Only At Three", qids = { 4 }, tags = { rank = "-3" }, why = "NextStep(): SkippedStep.", hidden = true },
+      { action = "A", name = "At Rank", qids = { 5 }, tags = { rank = "2" }, why = "PRE not met", hidden = true },
+      { action = "A", name = "Below", qids = { 6 }, tags = { rank = "1" }, why = "PRE not met", hidden = true },
+      { action = "A", name = "Only At Two", qids = { 7 }, tags = { rank = "-2" }, why = "PRE not met", hidden = true },
+    }
+    local log = drive(one_guide(steps), { G1 = { { complete = { 1 } }, nil, nil, nil, nil, nil, { complete = { 7 }, done = true } } })
+    local hidden = signals(log, "never-shown-accept")
+    assert.equal(3, #hidden)
+    assert.equal("At Rank", hidden[1].name)
+    assert.equal("Below", hidden[2].name)
+    assert.equal("Only At Two", hidden[3].name)
+    assert.same({
+      { gid = "G1", file = "g1.lua", line = 102, qid = 3, name = "Above", rank = 3 },
+      { gid = "G1", file = "g1.lua", line = 103, qid = 4, name = "Only At Three", rank = -3 },
+    }, log.rank_skips)
+  end)
+
+  it("tells a step the guide rank hides from one it shows", function()
+    local hides = require("hwc.driver.run").hidden_by_rank
+    for _, c in ipairs({
+      { "1", 1, false }, { "2", 1, true }, { "3", 1, true }, { "-1", 1, false }, { "-3", 1, true },
+      { "1", 2, false }, { "2", 2, false }, { "3", 2, true }, { "-2", 2, false }, { "-3", 2, true },
+      { "3", 3, false }, { "-3", 3, false }, { "-1", 3, true },
+      { nil, 2, false }, { "x", 2, false }, { "3", nil, false },
+    }) do
+      assert.equal(c[3], hides(c[1], c[2]), "RANK " .. tostring(c[1]) .. " at rank " .. tostring(c[2]))
+    end
+  end)
+
   -- WoWPro hides a non-optional U step with an L tag until every L item is in bags
   -- (WoWPro_Broker.lua:2182, why "You don't have the required items for this step.").
   local HIDDEN_USE = "You don't have the required items for this step."
