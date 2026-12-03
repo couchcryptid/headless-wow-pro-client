@@ -415,6 +415,7 @@ the comparison may mislead:
 
 - different QuestieDB tag or build
 - different objective counts file
+- different Forever client tables build
 - different guide filters
 - characters only in one run (left out), e.g. a file from an older hwc that played several characters
 - a character's run stopped early in one run but not the other (findings past the stop show as fixed)

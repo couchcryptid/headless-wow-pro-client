@@ -104,6 +104,11 @@ local function warnings_for(old, new, shared, shared_list)
   local ncounts = nh.catalog and nh.catalog.counts or {}
   if (ocounts.present or false) ~= (ncounts.present or false) or ocounts.sha256 ~= ncounts.sha256 then warn("counts") end
 
+  -- The Forever client tables feed the catalog too, so another build can change results.
+  local of = oh.catalog and oh.catalog.forever or {}
+  local nf = nh.catalog and nh.catalog.forever or {}
+  if of.build ~= nf.build then warn("forever", { old = of.build, new = nf.build }) end
+
   if json.encode(oh.filters or {}) ~= json.encode(nh.filters or {}) then warn("filters") end
 
   for _, spec in ipairs({ { "OLD", combos_of(old) }, { "NEW", combos_of(new) } }) do

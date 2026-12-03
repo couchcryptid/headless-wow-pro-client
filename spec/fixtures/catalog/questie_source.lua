@@ -148,6 +148,8 @@ local ITEMS = {
   [5202] = { name = "Fixture Snapshot", npcDrops = { 2101 } },
   [5205] = { name = "Fixture Print", npcDrops = { 2101 } },
   [5106] = { name = "Fixture Tusk", npcDrops = { 2103, 2101 }, vendors = { 2001 }, itemDrops = { 5004 } },
+  -- 5107's table lists two mobs its record does not.
+  [5107] = { name = "Fixture Plume", npcDrops = { 2101 } },
 }
 
 local OBJECTS = {
@@ -161,6 +163,7 @@ local DROPS = {
   [5104] = { { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.25 } },
   [5105] = { { npc = 2003, rate = 0.016923 } },
   [5106] = { { npc = 2103, rate = 0.5 } },
+  [5107] = { { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.25 }, { npc = 2103, rate = 0.25 } },
 }
 
 -- QuestXP rows {level, xp}; 1006 is in no other table.

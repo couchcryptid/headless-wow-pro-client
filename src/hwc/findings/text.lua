@@ -613,6 +613,10 @@ text.DIFF_WARNINGS = {
   counts = function()
     return "different objective counts file; changes may come from the data, not the guide"
   end,
+  forever = function(a)
+    return string.format("different Forever client tables: build %s → %s; changes may come from the data, not the guide",
+      tostring(a.old or "none"), tostring(a.new or "none"))
+  end,
   filters = function() return "different guide filters" end,
   combos = function(a)
     local names = {}

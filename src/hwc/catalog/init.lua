@@ -441,7 +441,7 @@ local function build_quest(self, id)
   local unknown_icons
   quest.objectives, unknown_icons = objectives_for(self, q)
   for _, u in ipairs(unknown_icons) do
-    note("objective " .. u.index .. " has an unknown QuestieDB icon " .. tostring(u.icon))
+    note("QuestieDB objective " .. u.index .. " has an unknown icon " .. tostring(u.icon))
   end
   quest.starter, quest.starter_kind = starter_of(q.startedBy)
   quest.ender, quest.ender_kind = starter_of(q.finishedBy)
@@ -757,7 +757,9 @@ local function record_drops(it, table_drops, notes)
   -- Source:drops gives one entry a mob, so each mob appears once here.
   table.sort(drops, function(a, b) return a.npc < b.npc end)
   if left_out > 0 then
-    notes[#notes + 1] = left_out .. " Classic drop-table droppers not in the Forever item record were left out"
+    notes[#notes + 1] = left_out == 1
+      and "1 Classic drop-table dropper not in the Forever item record was left out"
+      or left_out .. " Classic drop-table droppers not in the Forever item record were left out"
   end
   return drops
 end
