@@ -47,6 +47,7 @@
 -- (alternatives such as 5926^5927^5928 are race/class variants); C/K/T act on the
 -- first listed id in the log (qids[1] when none is).
 local kills = require("hwc.world.kills")
+local KillShare = require("hwc.world.kill_share")
 local xp = require("hwc.world.xp")
 local gap = require("hwc.findings.gap")
 local flight = require("hwc.driver.flight")
@@ -365,22 +366,10 @@ local function record_kills(out, k)
 end
 
 -- Merges what a kill shared with other quests into out.shared: one entry per
--- (qid, index), summed over the step, in first-seen order.
+-- (qid, index), summed over the step, in first-seen order. out.shared stays nil until
+-- something is shared (credit_loot_kills reads it as "the log moved").
 function record_shared(out, shared)
-  for _, s in ipairs(shared) do
-    out.shared = out.shared or {}
-    local found
-    for _, e in ipairs(out.shared) do
-      if e.qid == s.qid and e.index == s.index then found = e end
-    end
-    if not found then
-      found = { qid = s.qid, index = s.index, kills = 0 }
-      out.shared[#out.shared + 1] = found
-    end
-    found.kills = found.kills + s.kills
-    if s.progress then found.progress = (found.progress or 0) + s.progress end
-    if s.items then found.items = (found.items or 0) + s.items end
-  end
+  if #shared > 0 then out.shared = KillShare.merge(shared, out.shared) end
 end
 
 -- True when a kill this step shared put items in the bags.
@@ -391,11 +380,18 @@ local function shared_items(out)
   return false
 end
 
+local function has_fired(out, event)
+  for _, e in ipairs(out.events) do
+    if e == event then return true end
+  end
+  return false
+end
+
 -- Credits the kill XP of an objective (drop kills for items) and shares the kills with
--- the rest of the log; returns levels, elite. qid and
--- index name the objective the kills are for: an item objective first draws on kills
--- already tallied for it, and the kills are not shared back to it. Both are nil for a
--- step with no quest (credit_loot_kills).
+-- the rest of the log; returns levels, elite. qid and index name the objective the
+-- kills are for: an item objective first draws on kills already tallied for it, and
+-- the kills are not shared back to it. Both are nil for a step with no quest
+-- (credit_loot_kills).
 local function credit_kills(ctx, out, objective, quest, qid, index)
   local w = ctx.world
   local k = w.catalog and kills.objective_kills(w.catalog, objective, quest)
@@ -991,13 +987,7 @@ function actions.perform(ctx, step)
     apply_item_tag(ctx, step, out)
     apply_training_tags(ctx, step, out)
     -- Items a shared kill added are not in apply_item_tag's count; the bags changed.
-    if shared_items(out) then
-      local fired = false
-      for _, e in ipairs(out.events) do
-        if e == "BAG_UPDATE" then fired = true end
-      end
-      if not fired then fire(ctx, out, "BAG_UPDATE", 0) end
-    end
+    if shared_items(out) and not has_fired(out, "BAG_UPDATE") then fire(ctx, out, "BAG_UPDATE", 0) end
   end
   finish_bags(ctx, out)
   out.elite = out.elite or (step.tags ~= nil and step.tags.elite ~= nil and step.tags.elite ~= false)

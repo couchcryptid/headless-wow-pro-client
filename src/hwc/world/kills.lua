@@ -67,11 +67,8 @@ end
 
 local function entry_score(d) return (d.rate or 0) * (d.stack or 1) end
 
--- Whether the item lists the mob, and the rate it drops at: 1 for a named elite, else
--- the listed entry with the best rate * stack. Also that entry's stack and `from`.
--- A mob the item does not list gives just false.
-function kills.dropper_rate(catalog, item_id, npc_id)
-  local item = catalog:item(item_id)
+-- dropper_rate for an item already looked up (nil when the catalog lacks it).
+local function drop_rate(catalog, item, npc_id)
   local best, first
   for _, d in ipairs(item and item.drops or {}) do
     if d.npc == npc_id then
@@ -90,6 +87,13 @@ function kills.dropper_rate(catalog, item_id, npc_id)
   return true, rate, e.stack or 1, e.from
 end
 
+-- Whether the item lists the mob, and the rate it drops at: 1 for a named elite, else
+-- the listed entry with the best rate * stack. Also that entry's stack and `from`.
+-- A mob the item does not list gives just false.
+function kills.dropper_rate(catalog, item_id, npc_id)
+  return drop_rate(catalog, catalog:item(item_id), npc_id)
+end
+
 local function item_kills(catalog, objective)
   local item = catalog:item(objective.ids and objective.ids[1])
   if not item then return nil end
@@ -106,7 +110,7 @@ local function item_kills(catalog, objective)
     end
   end
   if not best then return nil end
-  local _, rate, stack, from = kills.dropper_rate(catalog, item.id or objective.ids[1], best.id)
+  local _, rate, stack, from = drop_rate(catalog, item, best.id)
   local r = result(best, kills.cost(rate, count, stack))
   r.rate, r.stack, r.rate_from = rate, stack, from
   return r

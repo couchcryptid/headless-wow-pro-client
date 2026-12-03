@@ -685,10 +685,8 @@ describe("driver.run", function()
       }
       local log, E = drive_items(steps, { G1 = { { complete = { 1 } }, nil, { complete = { 3 } },
         { complete = { 4 }, done = true } } }, w)
-      assert.same(kills, log.offguide[1].kills)
-      log.offguide[1].kills = nil
       assert.same({ { gid = "G1", file = "g1.lua", line = 102, qid = 1016, action = "U", for_line = 103,
-        events = { "BAG_UPDATE" }, levels = 0 } }, log.offguide)
+        events = { "BAG_UPDATE" }, levels = 0, kills = kills } }, log.offguide)
       assert.same({ "G1:1", "G1:3", "G1:2", "G1:3", "G1:4" }, E.acted)
       assert.is_true(w.log.history[1016])
       local t = log.steps[2]

@@ -797,9 +797,10 @@ function Driver:unsticky_index(row)
   for i = row.index + 1, E:num_steps() do
     local s = E:step(i)
     local t = s and s.tags or {}
-    if t.unsticky and not t.sticky and s.action == row.action
-      and (#qids > 0 and same_list(qids, s.qids or {}) or #qids == 0 and s.name == row.name) then
-      return i
+    if t.unsticky and not t.sticky and s.action == row.action then
+      local same
+      if #qids > 0 then same = same_list(qids, s.qids or {}) else same = s.name == row.name end
+      if same then return i end
     end
   end
   return nil

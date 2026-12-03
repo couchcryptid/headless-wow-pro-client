@@ -25,9 +25,11 @@ local function has_id(ids, id)
   return false
 end
 
--- Sums entries for the same (qid, index), in first-seen order.
-local function merge(list)
-  local out, at = {}, {}
+-- Sums list's entries for the same (qid, index) into `into` (a new list when nil),
+-- in first-seen order, and returns it.
+function KillShare.merge(list, into)
+  local out, at = into or {}, {}
+  for _, m in ipairs(out) do at[m.qid .. "|" .. m.index] = m end
   for _, s in ipairs(list) do
     local k = s.qid .. "|" .. s.index
     local m = at[k]
@@ -151,11 +153,8 @@ function KillShare:on_accept(qid)
     end
   end
   -- One entry per objective that received something; kills is everything offered.
-  local out = {}
-  for _, m in ipairs(merge(shared)) do
-    m.kills = offered[m.index]
-    out[#out + 1] = m
-  end
+  local out = KillShare.merge(shared)
+  for _, m in ipairs(out) do m.kills = offered[m.index] end
   return out, bags
 end
 
