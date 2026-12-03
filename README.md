@@ -220,12 +220,17 @@ at a given level, including under-levelled.
 ### Guide rank
 
 `--rank N` (1, 2 or 3, default 2) sets WoW-Pro's guide rank for the character.
-It is the setting a player changes with the rank slider, and it changes the
+It is the setting a player changes with the Toon Rank slider, and it changes the
 route: the engine skips every step whose `|RANK|` is above it, and a step with
 a negative rank shows only at exactly that rank (`WoWPro_Broker.lua:3594`).
 hwc saves it where the slider does (`WoWProCharDB.Rank[1]`), so the addon's own
 `WoWPro.GuideRank` picks it up. Without the flag nothing is saved and the addon
 uses its default of 2.
+
+Known limit: hwc doesn't yet tell a step the rank hid from one the guide never
+offered. An accept hidden by the rank is reported as a "never offered" finding
+(at rank 1, the `|RANK|2|` accepts; at rank 2, the `|RANK|3|` ones), and its
+reason reads `SkippedStep`, not the rank.
 
 The report's "About this run" section names the rank played. To check a guide
 at every rank, run it three times:
@@ -316,7 +321,7 @@ filter given the stem gains `-filtered`.
   network).
 - `DIR/<stem>.json`: the same findings as a machine-readable document (format
   2, the JSON the page embeds), which `/triage` reads.
-- `DIR/<stem>/<Race>-<CLASS>[-<professions>][-L<N>].json`: the run log (git-ignored).
+- `DIR/<stem>/<Race>-<CLASS>[-<professions>][-L<N>][-R<N>].json`: the run log (git-ignored).
 
 `<hash>` is 8 hex digits of the findings JSON: two runs with different results
 never overwrite each other, and identical findings files share a name.
