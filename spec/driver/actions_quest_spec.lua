@@ -679,4 +679,11 @@ describe("shared kill credit", function()
     assert.is_nil(o.shared)
     assert.same({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE" }, names(E))
   end)
+
+  it("a file rate with a stack sets the kills and is named in the outcome", function()
+    local ctx = setup(nil, nil, { counts = true })
+    actions.perform(ctx, step("A", { 92104 }))                 -- 4 sigils: 2 drops of 2 at 0.5
+    local o = actions.perform(ctx, step("C", { 92104 }))
+    assert.same({ { npc = 2102, count = 7, rate = 0.5, stack = 2, rate_from = "counts file" } }, o.kills)
+  end)
 end)

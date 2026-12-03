@@ -27,7 +27,7 @@ local function new_catalog(opts)
     return xp(self, id)
   end
   local forever_dir = not (opts and opts.forever == false) and FOREVER or nil
-  return catalog.load({ catalog = { questie_source = src, forever_dir = forever_dir } })
+  return catalog.load({ catalog = { questie_source = src, forever_dir = forever_dir, counts = opts and opts.counts and (FIX .. "/counts.json") or nil } })
 end
 
 -- Fake engine: fire records { event, args... }, settle reports no limit hit,
@@ -47,7 +47,7 @@ local function step(action, qids, tags, name)
   return { index = 1, action = action, name = name or "x", qids = qids, tags = tags or {} }
 end
 
--- opts.forever = false: no Forever tables; opts.arrivals: first-party facts in place of
+-- opts.forever = false: no Forever tables; opts.counts: load the fixture counts file; opts.arrivals: first-party facts in place of
 -- hwc.world.arrivals.
 local function setup(race, steps, opts)
   opts = opts or {}

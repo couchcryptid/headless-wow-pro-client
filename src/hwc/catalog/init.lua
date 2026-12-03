@@ -91,13 +91,32 @@ function Catalog.counts_entry_problem(entry)
   return nil
 end
 
+-- The problem with one counts-file item entry, or nil when it is valid. A stack below 1
+-- would make kills.cost divide a drop into less than one item.
+function Catalog.counts_item_problem(entry)
+  if type(entry) ~= "table" then return "is not an object" end
+  if type(entry.source) ~= "string" or entry.source == "" then return "has no source" end
+  if type(entry.drops) ~= "table" or #entry.drops == 0 then return "has no drops" end
+  for i, d in ipairs(entry.drops) do
+    local ok = type(d) == "table" and type(d.npc) == "number"
+      and type(d.rate) == "number" and d.rate > 0 and d.rate <= 1
+      and (d.stack == nil or (type(d.stack) == "number" and d.stack >= 1))
+    if not ok then
+      return "drop " .. i .. " needs a numeric npc, a rate above 0 and at most 1, and a stack of at least 1 when given"
+    end
+  end
+  return nil
+end
+
 -- Hand-checked objective counts (QuestieDB has none): { quests = { ["<id>"] = {
 -- source = "how it was checked", objectives = { { kind, id, count }, ... } } } }.
 -- A count of 0 marks a QuestieDB objective Forever removed; build_quest drops it.
+-- Also { items = { ["<id>"] = { source, drops = { { npc, rate, stack? }, ... } } } }:
+-- drop rates and stack sizes per mob, merged into Catalog:item. Returns quests, items.
 local function load_counts(self, path)
   local ok = path ~= nil and lfs.attributes(path, "mode") == "file"
   self.sources.counts = { path = path, present = ok }
-  if not ok then return {} end
+  if not ok then return {}, {} end
   self.sources.counts.sha256 = file_sha256(path)
   local f, err = io.open(path, "rb")
   if not f then error("hwc: catalog: cannot read " .. path .. ": " .. tostring(err), 0) end
@@ -110,7 +129,12 @@ local function load_counts(self, path)
     local problem = Catalog.counts_entry_problem(entry)
     if problem then error("hwc: catalog: " .. path .. ": quest " .. tostring(id) .. " " .. problem, 0) end
   end
-  return quests
+  local items = obj.items or {}
+  for id, entry in pairs(items) do
+    local problem = Catalog.counts_item_problem(entry)
+    if problem then error("hwc: catalog: " .. path .. ": item " .. tostring(id) .. " " .. problem, 0) end
+  end
+  return quests, items
 end
 
 function Catalog.load(cfg)
@@ -129,7 +153,7 @@ function Catalog.load(cfg)
   else
     self.sources.questie = { path = c.questie_dir, present = false, reason = reason }
   end
-  self.counts = load_counts(self, c.counts)
+  self.counts, self.item_rates = load_counts(self, c.counts)
 
   -- c.forever_db (a ready DB, used by specs) bypasses opening forever_dir.
   local db, freason = c.forever_db, nil
@@ -474,6 +498,12 @@ local function build_quest(self, id)
     quest.objectives = kept
   end
 
+  -- Say so when an item objective's drop rates come from the counts file.
+  for _, o in ipairs(quest.objectives) do
+    local rated = o.kind == "item" and o.ids and self.item_rates[tostring(o.ids[1])]
+    if rated then note("item " .. o.ids[1] .. " drop rates from the counts file (" .. rated.source .. ")") end
+  end
+
   -- A quest with a count nobody checked cannot be called verified: one assumed, or
   -- one read as 1 only because the text names it with no number and nothing in the
   -- context makes it one thing (a guess).
@@ -618,6 +648,28 @@ function Catalog:npc(id)
   return self._npcs[id] or nil
 end
 
+-- The counts file's drops win over QuestieDB's for the same mob and add the ones it lacks.
+-- A mob with no Catalog:npc is left out (hwc needs its level) and noted. Sorted by mob.
+function Catalog:_merge_file_drops(drops, filed, notes)
+  local by_npc, order = {}, {}
+  for _, d in ipairs(drops) do
+    by_npc[d.npc] = d
+    order[#order + 1] = d.npc
+  end
+  for _, d in ipairs(filed.drops) do
+    if self:npc(d.npc) then
+      if not by_npc[d.npc] then order[#order + 1] = d.npc end
+      by_npc[d.npc] = { npc = d.npc, rate = d.rate, stack = d.stack, from = "counts file" }
+    else
+      notes[#notes + 1] = "counts file: npc " .. d.npc .. " is not in the catalog"
+    end
+  end
+  table.sort(order)
+  local merged = {}
+  for _, npc in ipairs(order) do merged[#merged + 1] = by_npc[npc] end
+  return merged
+end
+
 function Catalog:item(id)
   id = tonumber(id)
   if not id then return nil end
@@ -632,7 +684,10 @@ function Catalog:item(id)
         drops = {}
         for _, npc in ipairs(it.npcDrops or {}) do drops[#drops + 1] = { npc = npc } end
       end
-      self._items[id] = { id = id, name = it.name, drops = drops, notes = {} }
+      local notes = {}
+      local filed = self.item_rates[tostring(id)]
+      if filed then drops = self:_merge_file_drops(drops, filed, notes) end
+      self._items[id] = { id = id, name = it.name, drops = drops, notes = notes }
     end
   end
   return self._items[id] or nil

@@ -115,6 +115,49 @@ describe("catalog (fixtures)", function()
     return path
   end
 
+  describe("counts file item drop rates", function()
+    local function load_with(path) return catalog.load(fixture_cfg { counts = path }) end
+
+    it("replaces a QuestieDB rate, keeps the others, and marks where it came from", function()
+      assert.same({ { npc = 2102, rate = 0.5, stack = 2, from = "counts file" }, { npc = 2103, rate = 0.25 } },
+        cat:item(5103).drops)
+    end)
+    it("adds a dropper QuestieDB does not list", function()
+      local d = cat:item(5102).drops
+      assert.same({ npc = 2104, rate = 0.25, from = "counts file" }, d[#d])
+    end)
+    it("leaves out and notes a mob the catalog does not know", function()
+      assert.same({ "counts file: npc 9999 is not in the catalog" }, cat:item(5103).notes)
+    end)
+    it("notes the source on a quest whose item uses a file rate", function()
+      assert.is_true(has_note(cat:quest(1133), "item 5103 drop rates from the counts file (fixture hand check)"))
+    end)
+    it("leaves an item with no entry as QuestieDB has it", function()
+      assert.same({ { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } }, cat:item(5001).drops)
+    end)
+    it("refuses a malformed entry by item id", function()
+      for body, problem in pairs({
+        ['{"items":{"5103":{"drops":[{"npc":1,"rate":0.5}]}}}'] = "item 5103 has no source",
+        ['{"items":{"5103":{"source":"x","drops":[]}}}'] = "item 5103 has no drops",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":0}]}}}'] = "item 5103 drop 1 needs",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":1.5}]}}}'] = "item 5103 drop 1 needs",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":0.5,"stack":0.5}]}}}'] = "item 5103 drop 1 needs",
+      }) do
+        local path = counts_file(body)
+        local ok, err = pcall(load_with, path)
+        os.remove(path)
+        assert.is_false(ok)
+        assert.matches(problem, err, 1, true)
+      end
+    end)
+    it("loads a file with no items section as before", function()
+      local path = counts_file('{"quests":{}}')
+      local c = load_with(path)
+      os.remove(path)
+      assert.same({}, c.item_rates)
+    end)
+  end)
+
   it("takes a hand-checked count from the counts file, matched by kind and id", function()
     local q = cat:quest(1001)
     assert.are.equal(4, q.objectives[1].count)
