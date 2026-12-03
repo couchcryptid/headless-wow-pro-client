@@ -2185,6 +2185,57 @@ describe("driver.run: shared kills across a sticky group (40_44_Riverglades 180-
     assert.same({ { qid = 92103, index = 1, kills = 6, items = 2 } }, by_index(log, 3).outcome.shared)
   end)
 
+  it("closes a record when a later sticky row at or past its US line is played", function()
+    -- Saving's record ends at line 4. The Other row (5) is played before the accept (3),
+    -- so the accept must get nothing from Saving's kills; Other's Raiders drop no sigils.
+    local g = one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+      { action = "A", name = "Sigils", qids = { 92104 } },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+      { action = "K", name = "Other", sticky = true, tags = { sticky = true, lootitem = "5104 1" }, after = 1 },
+      { action = "K", name = "Other", tags = { unsticky = true, lootitem = "5104 1" } },
+    })
+    local log = drive_real(g, { G1 = completes(6) })
+    local order = {}
+    for i = 1, 4 do order[i] = log.steps[i].index end
+    assert.same({ 1, 2, 5, 3 }, order)
+    assert.is_nil(by_index(log, 3).outcome.shared)
+  end)
+
+  it("closes every record when the run moves to another guide", function()
+    local guides = {
+      G1 = { startlevel = 1, next_gid = "G2", file = "g1.lua", steps = {
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "away" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+      } },
+      G2 = { startlevel = 1, file = "g2.lua", steps = {
+        { action = "A", name = "Sigils", qids = { 92104 } },
+        { action = "D", name = "Done" },
+      } },
+    }
+    local log = drive_real(guides, { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3 }, switch = "G2" } },
+      G2 = completes(2) })
+    local accept
+    for _, s in ipairs(log.steps) do if s.gid == "G2" and s.index == 1 then accept = s end end
+    assert.is_not_nil(accept)
+    assert.is_nil(accept.outcome.shared)
+  end)
+
+  it("does not end a questless sticky row's record at a US step with quest ids", function()
+    -- K "Boss" US for quest 92101 (line 2) is not the questless row's US line; line 4 is.
+    local g = one_guide({
+      { action = "K", name = "Boss", sticky = true, tags = { sticky = true, lootitem = "5101 2" } },
+      { action = "K", name = "Boss", qids = { 92101 }, tags = { unsticky = true } },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "K", name = "Boss", tags = { unsticky = true, lootitem = "5101 2" } },
+    })
+    local log = drive_real(g, { G1 = { { complete = { 1, 4 } }, { complete = { 2 } }, { complete = { 3 } } } })
+    assert.same({ { qid = 92103, index = 1, kills = 6, items = 2 } }, by_index(log, 3).outcome.shared)
+  end)
+
   it("copies an outcome's kills and shared into the step snapshot", function()
     local k, sh = { { npc = 1, count = 2 } }, { { qid = 9, index = 1, kills = 2, progress = 2 } }
     local log = drive(one_guide({ { action = "C", name = "x", qids = { 183 },

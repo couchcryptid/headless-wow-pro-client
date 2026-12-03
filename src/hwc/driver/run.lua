@@ -788,8 +788,8 @@ local function same_list(a, b)
 end
 
 -- The index of a sticky row's unsticky (US) line in the current guide: the first later
--- step marked US (and not S) with the row's action and quest ids (its name when it has
--- no quest). nil for a row tagged S!US, which ends itself, or when no such step exists.
+-- step marked US (and not S) with the row's action and quest ids (for a questless row,
+-- a questless step with its name). nil for a row tagged S!US, which ends itself, or when no such step exists.
 function Driver:unsticky_index(row)
   if row.tags and row.tags.unsticky then return nil end
   local qids = row.qids or {}
@@ -799,7 +799,11 @@ function Driver:unsticky_index(row)
     local t = s and s.tags or {}
     if t.unsticky and not t.sticky and s.action == row.action then
       local same
-      if #qids > 0 then same = same_list(qids, s.qids or {}) else same = s.name == row.name end
+      if #qids > 0 then
+        same = same_list(qids, s.qids or {})
+      else
+        same = #(s.qids or {}) == 0 and s.name == row.name
+      end
       if same then return i end
     end
   end
@@ -882,8 +886,8 @@ end
 -- its snapshot, settle-limit and refusal signals. Returns the outcome and snapshot.
 -- A turn-in refused for an item a hidden U step makes gets that U step performed
 -- off-guide and one more turn-in (Driver:hidden_use_for); the retry's outcome is the
--- step's outcome. `recording` is true for a sticky row whose kills a record is keeping.
-function Driver:act(step, rows, info, recording)
+-- step's outcome.
+function Driver:act(step, rows, info)
   for _, s in ipairs(self.awaiting) do s.after = { name = step.name, action = step.action } end
   self.awaiting = {}
   self.before_name, self.last_name = self.last_name, step.name
@@ -891,10 +895,11 @@ function Driver:act(step, rows, info, recording)
   self:wrong_race_class(step)
   local why = self.E:why(step.index)
   self.acting = { gid = step.gid, index = step.index, why = why }
-  -- Reaching a step at or past a record's US line ends that record. The sticky row being
-  -- recorded sits above its US line and must not end its own record.
+  -- Acting on a step at or past a record's US line ends that record, a sticky row too.
+  -- A row's own record is safe: it joins the closable records only at end_record, and
+  -- its US line is always below it.
   local ks = self.W.kill_share
-  if ks and not recording then ks:close_through(step.index) end
+  if ks then ks:close_through(step.index) end
   local out = self.perform(self.ctx, step)
   local use = self:hidden_use_for(step, out, info)
   local checked = false -- whether out.settle was already checked
@@ -961,7 +966,7 @@ function Driver:iterate()
     local ks = self.W.kill_share
     local us = ks and self:unsticky_index(sticky)
     if us then ks:begin_record(us) end
-    local _, snap = self:act(sticky, rows, info, us ~= nil)
+    local _, snap = self:act(sticky, rows, info)
     if us then ks:end_record() end
     snap.sticky = true
     return self:after_settle(sticky)
@@ -1146,7 +1151,8 @@ function run.drive(ctx, opts)
     rank_skips = {},
     carried = {},
     -- Actions the player takes off-guide: { gid, file, line, qid, action = "U",
-    -- for_line = <the T step's line>, events, levels } (Driver:perform_offguide).
+    -- for_line = <the T step's line>, events, levels, kills, shared } (Driver:perform_offguide;
+    -- kills and shared as in a step's outcome).
     offguide = {},
     -- Objectives an R step's arrival credited: { gid, file, line, qid, objective = index }
     -- (Driver:record_arrivals).
