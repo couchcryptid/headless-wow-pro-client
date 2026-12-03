@@ -139,10 +139,13 @@ end
 -- item handed over (catalog OBJECTIVE_HOW).
 local NOT_KILLED = { event = true, object = true, talk = true, interact = true, mount = true }
 
--- Whether an npc or item objective can be done by killing, by its `how`. kill_share
--- asks this too, so a shared kill never moves an objective that pays no kills.
+-- Whether an npc or item objective can be done by killing, by its `how`; an item made by
+-- using the quest's own item (catalog `made_by`, 2944 The Super Snapper FX) is not, whatever
+-- mob its record lists. kill_share asks this too, so a shared kill never moves an objective
+-- that pays no kills.
 function kills.is_kill_objective(objective)
   return (objective.kind == "npc" or objective.kind == "item") and not NOT_KILLED[objective.how]
+    and objective.made_by == nil
 end
 
 -- { npc_id, level, elite, count } for a kill/drop objective, or nil when it yields no

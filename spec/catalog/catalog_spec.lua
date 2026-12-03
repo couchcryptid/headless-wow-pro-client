@@ -230,6 +230,35 @@ describe("catalog (fixtures)", function()
     assert.is_nil(cat:quest(1001).objectives[1].how)
   end)
 
+  describe("an objective item the quest's own item makes", function()
+    local fcat
+    before_each(function()
+      fcat = catalog.load(fixture_cfg({ forever_dir = "spec/fixtures/forever/installed" }))
+    end)
+
+    it("is made_by the quest's sourceItemId, with a note", function()
+      local q = fcat:quest(1021)
+      assert.equal(5201, q.objectives[1].made_by)
+      assert.is_true(has_note(q, "item 5202 is made by using item 5201 (Forever client tables)"))
+    end)
+
+    it("is not made_by an item the quest does not provide", function()
+      local q = fcat:quest(1022)
+      assert.is_nil(q.objectives[1].made_by)
+      assert.is_false(has_note(q, "is made by using item"))
+    end)
+
+    it("takes the lowest of the requiredSourceItems that make it", function()
+      local q = fcat:quest(1023)
+      assert.equal(5206, q.objectives[1].made_by)
+      assert.is_true(has_note(q, "item 5205 is made by using item 5206 (Forever client tables)"))
+    end)
+
+    it("is never made_by without the Forever tables", function()
+      assert.is_nil(cat:quest(1021).objectives[1].made_by)
+    end)
+  end)
+
   it("notes an icon QuestieDB does not define and leaves how out", function()
     local q = cat:quest(1020)
     assert.is_nil(q.objectives[1].how)

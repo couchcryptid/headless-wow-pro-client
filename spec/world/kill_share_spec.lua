@@ -66,6 +66,13 @@ describe("world.kill_share", function()
     assert.equal(0, w.player:item_count(5101))
   end)
 
+  it("never gives an item the quest's own item makes, though its record lists the mob", function()
+    w.log:accept(92109)
+    assert.same({}, (w.kill_share:killed(2101, 30)))
+    assert.equal(0, w.log:have(92109, 1))
+    assert.equal(0, w.player:item_count(5202))
+  end)
+
   it("shares nothing with a quest that is not in the log", function()
     w.kill_share:killed(2102, 30)
     w.log:accept(92102)

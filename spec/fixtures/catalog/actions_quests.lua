@@ -50,5 +50,9 @@ QUESTS[92107] = { name = "Fixture Taming", questLevel = 1, requiredLevel = 1, ob
 XP[92107] = { 1, 50 }
 QUESTS[92108] = { name = "Fixture Charm Talk", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm", 5 } } }, objectivesText = { "Get 5 Fixture Charm." } }
 XP[92108] = { 1, 50 }
+-- An objective item made by using the item the quest hands over (5201 makes 5202 in the
+-- Forever fixture tables); its record still lists Raiders as droppers.
+QUESTS[92109] = { name = "Fixture Snapper Run", questLevel = 1, requiredLevel = 1, sourceItemId = 5201, objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } }, objectivesText = { "Get 1 Fixture Snapshot." } }
+XP[92109] = { 1, 50 }
 
 return { quests = QUESTS, xp = XP }

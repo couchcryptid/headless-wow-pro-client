@@ -412,8 +412,8 @@ end
 
 -- Credits one objective's progress delta: kill XP (drop kills for items) and the items.
 local function credit_objective(ctx, out, quest, qid, index, obj, delta)
-  local levels, elite = credit_kills(ctx, out, { kind = obj.kind, ids = obj.ids, how = obj.how, count = delta },
-    quest, qid, index)
+  local levels, elite = credit_kills(ctx, out,
+    { kind = obj.kind, ids = obj.ids, how = obj.how, made_by = obj.made_by, count = delta }, quest, qid, index)
   local items = false
   if obj.kind == "item" and obj.ids and obj.ids[1] then
     add_item(ctx, out, obj.ids[1], delta)

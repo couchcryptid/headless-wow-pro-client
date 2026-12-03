@@ -522,6 +522,29 @@ local function build_quest(self, id)
     quest.objectives = kept
   end
 
+  -- An objective item made by using an item the quest itself provides (sourceItemId or
+  -- requiredSourceItems) is no drop, whatever mob its QuestieDB record lists (2944 The Super
+  -- Snapper FX: the camera's spell makes 9330, yet Gammerita is listed). Another maker, such
+  -- as a tradeskill recipe, says nothing about how the quest's holder gets it.
+  if self.forever then
+    local provided = {}
+    if quest.source_item then provided[quest.source_item] = true end
+    for _, item in ipairs(type(q.requiredSourceItems) == "table" and q.requiredSourceItems or {}) do
+      provided[item] = true
+    end
+    for _, o in ipairs(quest.objectives) do
+      if o.kind == "item" and o.ids and o.ids[1] then
+        for _, maker in ipairs(self.forever:created_by(o.ids[1])) do
+          if provided[maker] then
+            o.made_by = maker
+            note("item " .. o.ids[1] .. " is made by using item " .. maker .. " (Forever client tables)")
+            break
+          end
+        end
+      end
+    end
+  end
+
   -- Say so when an item objective's drop rates come from the counts file.
   for _, o in ipairs(quest.objectives) do
     local rated = o.kind == "item" and o.ids and self.item_rates[tostring(o.ids[1])]

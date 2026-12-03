@@ -691,6 +691,19 @@ describe("shared kill credit", function()
     for i = before + 1, #w.events do assert.are_not.equal("xp", w.events[i].kind) end
   end)
 
+  it("a C step completes an item the quest's own item makes, with no kills and no XP", function()
+    local ctx, _, w = setup()
+    actions.perform(ctx, step("A", { 92109 }))
+    assert.equal(1, w.player:item_count(5201))
+    local before = #w.events
+    local o = actions.perform(ctx, step("C", { 92109 }))
+    assert.equal("acted", o.kind)
+    assert.equal(1, w.log:have(92109, 1))
+    assert.equal(1, w.player:item_count(5202))
+    assert.is_nil(o.kills)
+    for i = before + 1, #w.events do assert.are_not.equal("xp", w.events[i].kind) end
+  end)
+
   it("a file rate with a stack sets the kills and is named in the outcome", function()
     local ctx = setup(nil, nil, { counts = true })
     actions.perform(ctx, step("A", { 92104 }))                 -- 4 sigils: 2 drops of 2 at 0.5

@@ -62,6 +62,16 @@ QUESTS[1019] = { name = "Fixture Icons", requiredLevel = 1, questLevel = 5,
     { { 5101, "Fixture Charm", 5 } }, nil, { { { 2101, 2103 }, 2101, nil, 17 } } } }
 QUESTS[1020] = { name = "Fixture Unknown Icon", requiredLevel = 1, questLevel = 5,
   objectives = { { { 2101, "Fixture Raider", 42 } } } }
+-- Objective items made by using a quest-provided item (the Forever fixture tables: 5201's
+-- spell creates 5202; 5206's and 5207's create 5205), 2944 The Super Snapper FX's shape:
+-- 1021 hands over 5201; 1022 wants 5202 but provides nothing; 1023 lists both makers of
+-- 5205 in requiredSourceItems.
+QUESTS[1021] = { name = "Fixture Snapper", requiredLevel = 1, questLevel = 5, sourceItemId = 5201,
+  objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } } }
+QUESTS[1022] = { name = "Fixture Snapshot Buyer", requiredLevel = 1, questLevel = 5,
+  objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } } }
+QUESTS[1023] = { name = "Fixture Two Makers", requiredLevel = 1, questLevel = 5, requiredSourceItems = { 5207, 5206 },
+  objectives = { nil, nil, { { 5205, "Fixture Print" } } } }
 QUESTS[1016] = { name = "Fixture Two Removed", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5020, "Fixture Note" }, { 5001, "Fixture Pelt" } } },
   objectivesText = { "Bring 3 Fixture Pelts." } }
@@ -132,6 +142,11 @@ local ITEMS = {
   -- same (3900 Pupellyverbos Port's shape); 5106 has a record dropper the table lacks.
   [5104] = { name = "Fixture Gem", npcDrops = { 2101 } },
   [5105] = { name = "Fixture Bottle", objectDrops = { 3001 } },
+  -- 5202 is made with 5201 (the Forever fixture tables) yet its record lists a dropper,
+  -- as QuestieDB lists Gammerita for 9330 Snapshot of Gammerita.
+  [5201] = { name = "Fixture Camera" },
+  [5202] = { name = "Fixture Snapshot", npcDrops = { 2101 } },
+  [5205] = { name = "Fixture Print", npcDrops = { 2101 } },
   [5106] = { name = "Fixture Tusk", npcDrops = { 2103, 2101 }, vendors = { 2001 }, itemDrops = { 5004 } },
 }
 
