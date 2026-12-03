@@ -408,6 +408,30 @@ local function unique_npc(self, npc_id)
   return n >= 1 and n <= 2
 end
 
+-- An objective item made by using an item the quest itself provides (sourceItemId or
+-- requiredSourceItems) is no drop, whatever mob its QuestieDB record lists (2944 The Super
+-- Snapper FX: the camera's spell makes 9330, yet Gammerita is listed). Another maker, such
+-- as a tradeskill recipe, says nothing about how the quest's holder gets it. Sets the
+-- objective's made_by to the first such maker, in id order.
+local function mark_made_items(self, quest, q, note)
+  local provided = {}
+  if quest.source_item then provided[quest.source_item] = true end
+  for _, item in ipairs(type(q.requiredSourceItems) == "table" and q.requiredSourceItems or {}) do
+    provided[item] = true
+  end
+  for _, o in ipairs(quest.objectives) do
+    if o.kind == "item" and o.ids and o.ids[1] then
+      for _, maker in ipairs(self.forever:created_by(o.ids[1])) do
+        if provided[maker] then
+          o.made_by = maker
+          note("item " .. o.ids[1] .. " is made by using item " .. maker .. " (Forever client tables)")
+          break
+        end
+      end
+    end
+  end
+end
+
 local function build_quest(self, id)
   local src = self.questie
   local q = src and src:quest(id)
@@ -522,28 +546,7 @@ local function build_quest(self, id)
     quest.objectives = kept
   end
 
-  -- An objective item made by using an item the quest itself provides (sourceItemId or
-  -- requiredSourceItems) is no drop, whatever mob its QuestieDB record lists (2944 The Super
-  -- Snapper FX: the camera's spell makes 9330, yet Gammerita is listed). Another maker, such
-  -- as a tradeskill recipe, says nothing about how the quest's holder gets it.
-  if self.forever then
-    local provided = {}
-    if quest.source_item then provided[quest.source_item] = true end
-    for _, item in ipairs(type(q.requiredSourceItems) == "table" and q.requiredSourceItems or {}) do
-      provided[item] = true
-    end
-    for _, o in ipairs(quest.objectives) do
-      if o.kind == "item" and o.ids and o.ids[1] then
-        for _, maker in ipairs(self.forever:created_by(o.ids[1])) do
-          if provided[maker] then
-            o.made_by = maker
-            note("item " .. o.ids[1] .. " is made by using item " .. maker .. " (Forever client tables)")
-            break
-          end
-        end
-      end
-    end
-  end
+  if self.forever then mark_made_items(self, quest, q, note) end
 
   -- Say so when an item objective's drop rates come from the counts file.
   for _, o in ipairs(quest.objectives) do
@@ -701,7 +704,7 @@ end
 -- are appended in npc order. A mob with no Catalog:npc is left out (hwc needs its level)
 -- and noted.
 function Catalog:_merge_file_drops(drops, filed, notes)
-  local filed_by, added = {}, {}
+  local filed_by = {}
   for _, d in ipairs(filed.drops) do
     if self:npc(d.npc) then
       filed_by[d.npc] = { npc = d.npc, rate = d.rate, stack = d.stack, from = "counts file" }
@@ -719,6 +722,7 @@ function Catalog:_merge_file_drops(drops, filed, notes)
       placed[d.npc] = true
     end
   end
+  local added = {}
   for npc in pairs(filed_by) do
     if not placed[npc] then added[#added + 1] = npc end
   end
@@ -728,11 +732,16 @@ function Catalog:_merge_file_drops(drops, filed, notes)
 end
 
 -- The other ways the Forever item record says an item is obtained, sorted; nil when none.
-local ITEM_SOURCES = { { "objectDrops", "object" }, { "vendors", "vendor" }, { "itemDrops", "container" } }
+local ITEM_SOURCES = {
+  { field = "objectDrops", source = "object" },
+  { field = "vendors", source = "vendor" },
+  { field = "itemDrops", source = "container" },
+}
 local function item_sources(it)
   local out = {}
-  for _, f in ipairs(ITEM_SOURCES) do
-    if type(it[f[1]]) == "table" and next(it[f[1]]) then out[#out + 1] = f[2] end
+  for _, s in ipairs(ITEM_SOURCES) do
+    local list = it[s.field]
+    if type(list) == "table" and next(list) then out[#out + 1] = s.source end
   end
   table.sort(out)
   return #out > 0 and out or nil

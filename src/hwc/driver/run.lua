@@ -789,7 +789,8 @@ end
 
 -- The index of a sticky row's unsticky (US) line in the current guide: the first later
 -- step marked US (and not S) with the row's action and quest ids (for a questless row,
--- a questless step with its name). nil for a row tagged S!US, which ends itself, or when no such step exists.
+-- a questless step with its name). nil for a row tagged S!US, which ends itself, or when
+-- no such step exists.
 function Driver:unsticky_index(row)
   if row.tags and row.tags.unsticky then return nil end
   local qids = row.qids or {}
