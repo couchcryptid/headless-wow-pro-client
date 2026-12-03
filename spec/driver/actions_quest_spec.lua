@@ -582,3 +582,81 @@ describe("actions.perform: other actions", function()
     assert.are.equal(1, E.settles)
   end)
 end)
+
+describe("shared kill credit", function()
+  it("one step's kills give another in-log quest its drops", function()
+    local ctx, _, w = setup()
+    actions.perform(ctx, step("A", { 92101 })); actions.perform(ctx, step("A", { 92102 }))
+    local o = actions.perform(ctx, step("C", { 92101 }))
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2102, count = 8 }, { npc = 2103, count = 8 } }, o.kills)
+    assert.same({ { qid = 92102, index = 1, kills = 16, items = 5 } }, o.shared)
+    assert.equal(5, w.player:item_count(5101))
+    local o2 = actions.perform(ctx, step("C", { 92102 }))
+    assert.same({ { npc = 2102, count = 59 } }, o2.kills)   -- 60 for 20 charms, less 1 unused
+    assert.equal(25, w.player:item_count(5101))
+  end)
+
+  it("drop kills count toward another quest's kill objective", function()
+    local ctx = setup()
+    actions.perform(ctx, step("A", { 92102 })); actions.perform(ctx, step("A", { 92101 }))
+    local o = actions.perform(ctx, step("C", { 92102 }))
+    assert.same({ { npc = 2102, count = 75 } }, o.kills)
+    assert.same({ { qid = 92101, index = 2, kills = 75, progress = 8 } }, o.shared)
+    local o2 = actions.perform(ctx, step("C", { 92101 }))
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2103, count = 8 } }, o2.kills)
+  end)
+
+  it("a quest finished by shared kills pays none on its own step", function()
+    local ctx, _, w = setup()
+    actions.perform(ctx, step("A", { 92102 })); actions.perform(ctx, step("A", { 92103 }))
+    actions.perform(ctx, step("C", { 92102 }))             -- 75 kills: 25 bones, capped at 20
+    assert.equal(20, w.player:item_count(5102))
+    local o = actions.perform(ctx, step("C", { 92103 }))
+    assert.is_nil(o.kills)
+    assert.is_nil(o.shared)
+  end)
+
+  it("does not add an item twice when two quests want the same item", function()
+    local ctx, _, w = setup()
+    actions.perform(ctx, step("A", { 92102 })); actions.perform(ctx, step("A", { 92106 }))
+    local o = actions.perform(ctx, step("C", { 92102 }))
+    assert.equal(25, w.player:item_count(5101))
+    assert.is_nil(o.shared)
+  end)
+
+  it("pays XP for 59 kills where a run with nothing shared pays 75", function()
+    local a, _, wa = setup()
+    local b, _, wb = setup()
+    actions.perform(a, step("A", { 92102 })); actions.perform(b, step("A", { 92102 }))
+    actions.perform(a, step("A", { 92101 })); actions.perform(a, step("C", { 92101 }))
+    local function gained(ctx, w)
+      local n = 0
+      local before = #w.events
+      local o = actions.perform(ctx, step("C", { 92102 }))
+      for i = before + 1, #w.events do
+        if w.events[i].kind == "xp" then n = n + 1 end
+      end
+      return o.kills[1].count, n
+    end
+    assert.same({ 59, 59 }, { gained(a, wa) })   -- one xp event a kill
+    assert.same({ 75, 75 }, { gained(b, wb) })
+  end)
+
+  it("fires BAG_UPDATE when only shared items changed the bags", function()
+    local ctx, E = setup()
+    actions.perform(ctx, step("A", { 92101 })); actions.perform(ctx, step("A", { 92102 }))
+    E.fired = {}
+    actions.perform(ctx, step("C", { 92101 }))
+    assert.same({ "QUEST_LOG_UPDATE", "BAG_UPDATE" }, names(E))
+  end)
+
+  it("a questless loot step's kills are shared too", function()
+    local ctx, E = setup()
+    actions.perform(ctx, step("A", { 92103 }))
+    E.fired = {}
+    local o = actions.perform(ctx, step("K", {}, { lootitem = "5101 2" }))   -- 6 Shadowmancer kills
+    assert.same({ { npc = 2102, count = 6 } }, o.kills)
+    assert.same({ { qid = 92103, index = 1, kills = 6, items = 2 } }, o.shared)
+    assert.same({ "QUEST_LOG_UPDATE", "BAG_UPDATE" }, names(E))
+  end)
+end)
