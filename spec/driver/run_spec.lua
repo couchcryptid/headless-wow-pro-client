@@ -2,6 +2,7 @@
 -- signals it records, when it right-clicks and when it stops.
 local fx = dofile("spec/helpers/driver_fixtures.lua")
 local run = require("hwc.driver.run")
+local actions = require("hwc.driver.actions")
 
 local function drive(guides, script, opts, world)
   world = world or fx.fake_world()
@@ -11,6 +12,22 @@ local function drive(guides, script, opts, world)
   local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
     errors = {}, missing_order = {}, addon = { path = "/x" } }, opts)
   return log, E
+end
+
+-- The driver over a real World on the fixture catalog, performing with the real
+-- actions.perform; the scripted engine's settle still applies `script`.
+local function drive_real(guides, script)
+  local _, _, w = fx.setup()
+  local E = fx.scripted_engine(guides, script, "G1", w)
+  local opts = {
+    perform = function(c, s)
+      E.pending = { gid = E.cur_gid, index = s.index }
+      return actions.perform(c, s)
+    end,
+  }
+  local log = run.drive({ engine = E, world = w, cfg = { race = "Dwarf", class = "WARRIOR" },
+    errors = {}, missing_order = {}, addon = { path = "/x" } }, opts)
+  return log, E, w
 end
 
 local function signals(log, name)
@@ -660,13 +677,16 @@ describe("driver.run", function()
 
     it("performs the hidden U step off-guide and turns in", function()
       local w = item_world(SCROLL)
+      local kills = { { npc = 1, count = 2 } }
       local steps = {
         { action = "l", name = "Q", qids = { 1016 }, tags = { lootitem = { [12220] = 5 } } },
-        hidden_use(5455),
+        hidden_use(5455, { outcome = { kind = "acted", kills = kills } }),
         { action = "T", name = "Q", qids = { 1016 } },
       }
       local log, E = drive_items(steps, { G1 = { { complete = { 1 } }, nil, { complete = { 3 } },
         { complete = { 4 }, done = true } } }, w)
+      assert.same(kills, log.offguide[1].kills)
+      log.offguide[1].kills = nil
       assert.same({ { gid = "G1", file = "g1.lua", line = 102, qid = 1016, action = "U", for_line = 103,
         events = { "BAG_UPDATE" }, levels = 0 } }, log.offguide)
       assert.same({ "G1:1", "G1:3", "G1:2", "G1:3", "G1:4" }, E.acted)
@@ -2083,5 +2103,95 @@ describe("driver.run: emulation-gap for BUFF steps", function()
       outcome = { kind = "refused", reason = "race", qid = 7 } })
     assert.equal(1, #signals(log, "accept-refused"))
     assert.same({}, signals(log, "emulation-gap"))
+  end)
+end)
+
+describe("driver.run: shared kills across a sticky group (40_44_Riverglades 180-196)", function()
+  local S, US = { sticky = true }, { unsticky = true }
+  local function sunnyglade()
+    return one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 2 },
+      { action = "C", name = "Trinkets", qids = { 92102 }, sticky = true, tags = S, after = 2 },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Biting", qids = { 92103 }, sticky = true, tags = S, after = 5 },
+      { action = "C", name = "Biting", qids = { 92103 }, tags = US },
+      { action = "C", name = "Trinkets", qids = { 92102 }, tags = US },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+    })
+  end
+  local script = { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3, 9 } },
+    { complete = { 4, 8 } }, { complete = { 5 } }, { complete = { 6, 7 } } } }
+
+  local function by_index(log, i)
+    for _, s in ipairs(log.steps) do if s.index == i then return s end end
+  end
+  local function total_kills(log)
+    local n = 0
+    for _, s in ipairs(log.steps) do
+      for _, k in ipairs(s.outcome.kills or {}) do n = n + k.count end
+    end
+    return n
+  end
+
+  it("costs 83 kills, not 159", function()
+    local log = drive_real(sunnyglade(), script)
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2102, count = 8 }, { npc = 2103, count = 8 } },
+      by_index(log, 3).outcome.kills)
+    assert.same({ { npc = 2102, count = 59 } }, by_index(log, 4).outcome.kills)
+    assert.same({ { qid = 92103, index = 1, kills = 83, items = 20 } }, by_index(log, 5).outcome.shared)
+    assert.is_nil(by_index(log, 6).outcome.kills)
+    assert.equal(83, total_kills(log))
+  end)
+
+  it("gives nothing to a quest accepted after the US lines", function()
+    local g = one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 2 },
+      { action = "C", name = "Trinkets", qids = { 92102 }, sticky = true, tags = S, after = 2 },
+      { action = "C", name = "Trinkets", qids = { 92102 }, tags = US },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Biting", qids = { 92103 } },
+    })
+    local log = drive_real(g, { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3, 6 } },
+      { complete = { 4, 5 } }, nil, nil, { complete = { 7 } }, { complete = { 8 } } } })
+    assert.is_nil(by_index(log, 7).outcome.shared)
+    assert.same({ { npc = 2102, count = 60 } }, by_index(log, 8).outcome.kills)
+  end)
+
+  it("leaves no record for a row tagged S!US", function()
+    local g = one_guide({
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Trinkets", qids = { 92102 }, sticky = true, tags = { sticky = true, unsticky = true }, after = 1 },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Trinkets", qids = { 92102 }, tags = US },
+    })
+    local log = drive_real(g, { G1 = { { complete = { 1 } }, { complete = { 2, 5 } }, { complete = { 3 } }, { complete = { 4 } } } })
+    assert.is_nil(by_index(log, 3).outcome.shared)
+  end)
+
+  it("matches a questless sticky row to its US step by action and name", function()
+    -- K "Boss" S with L|5101 2| (6 kills), a different K "Other" US first, K "Boss" US last:
+    -- the record must stay open past "Other", so the accept between them is credited.
+    local g = one_guide({
+      { action = "K", name = "Boss", sticky = true, tags = { sticky = true, lootitem = "5101 2" } },
+      { action = "K", name = "Other", tags = { unsticky = true, lootitem = "5101 2" } },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "K", name = "Boss", tags = { unsticky = true, lootitem = "5101 2" } },
+    })
+    local log = drive_real(g, { G1 = { { complete = { 1, 4 } }, { complete = { 2 } }, { complete = { 3 } } } })
+    assert.same({ { qid = 92103, index = 1, kills = 6, items = 2 } }, by_index(log, 3).outcome.shared)
+  end)
+
+  it("copies an outcome's kills and shared into the step snapshot", function()
+    local k, sh = { { npc = 1, count = 2 } }, { { qid = 9, index = 1, kills = 2, progress = 2 } }
+    local log = drive(one_guide({ { action = "C", name = "x", qids = { 183 },
+      outcome = { kind = "acted", kills = k, shared = sh } } }), { G1 = completes(1) })
+    assert.same(k, log.steps[1].outcome.kills)
+    assert.same(sh, log.steps[1].outcome.shared)
   end)
 end)

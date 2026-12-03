@@ -72,7 +72,8 @@ end
 
 -- Scripted engine for the driver loop specs (spec/driver/run_spec.lua).
 -- guides = { [gid] = { startlevel, next_gid, file, steps = { {action, name, qids, tags,
---   sticky, hidden (never in rows), why, outcome = {kind, reason, grind}} } } }.
+--   sticky, hidden (never in rows), after = i (not in rows or current until index i is
+--   completed), why, outcome = {kind, reason, grind, kills, shared}} } } }.
 -- script = { [gid] = { [index] = { complete = {i...}, switch = gid, level = n, done = bool,
 --   on_manual = { uncomplete = {i...}, switch = gid } } } }: the settle after the
 -- driver acts on (or right-clicks) gid:index applies the entry. With no entry an
@@ -98,12 +99,17 @@ local function scripted_engine(guides, script, start, world)
   end
   function E:num_steps() return #steps() end
   function E:completed(i, gid) return self.comp[gid or self.cur_gid][i] == true end
+  -- An uncompleted step the engine shows: not hidden, and its `after` step completed.
+  local function shown(i, s)
+    local comp = E.comp[E.cur_gid]
+    return not comp[i] and not s.hidden and (s.after == nil or comp[s.after] == true)
+  end
   function E:why(i) return steps()[i] and steps()[i].why end
   function E:rows()
     local out = {}
     for pass = 1, 2 do
       for i, s in ipairs(steps()) do
-        if not self.comp[self.cur_gid][i] and not s.hidden and ((pass == 1) == (s.sticky == true)) then
+        if shown(i, s) and ((pass == 1) == (s.sticky == true)) then
           local st = self:step(i)
           st.sticky = s.sticky == true
           out[#out + 1] = st
@@ -114,7 +120,7 @@ local function scripted_engine(guides, script, start, world)
   end
   function E:current()
     for i, s in ipairs(steps()) do
-      if not self.comp[self.cur_gid][i] and not s.sticky and not s.hidden then return self:step(i) end
+      if shown(i, s) and not s.sticky then return self:step(i) end
     end
     return nil
   end
@@ -169,7 +175,7 @@ local function scripted_engine(guides, script, start, world)
       missing_any = o.missing_any, arrivals = o.arrivals,
       -- Travel steps' arrival fields (hwc.driver.flight header).
       data_gap = o.data_gap, named = o.named, arrived = o.arrived, resolved_by = o.resolved_by,
-      classify = o.classify }
+      classify = o.classify, kills = o.kills, shared = o.shared }
     E.performed = E.performed or {}
     E.performed[#E.performed + 1] = step
     -- o.records: world events this step's action leaves behind (quest_accept / quest_turn_in).
