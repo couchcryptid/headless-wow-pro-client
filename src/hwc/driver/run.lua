@@ -206,9 +206,6 @@ end
 -- before it becomes self.gid, so it is never played, captured or closed.
 function Driver:open(gid)
   local E = self.E
-  -- Kill records belong to one guide's sticky rows; a guide change ends them all.
-  local ks = self.W.kill_share
-  if ks then ks:close_all() end
   local included, order = self.opts.included, self.opts.order
   if order then
     -- The addon's own switch is kept when it lands on the next listed guide;
@@ -226,8 +223,8 @@ function Driver:open(gid)
   end
   self.gid = gid
   local g = E:guide(gid)
-  local info = { file = g.file, steps = {}, accepts = {}, uses = {}, seen = {}, why = {}, sticky_done = {}, retried = {}, offguide = {},
-    max_acted = 0, passes = {} }
+  local info = { file = g.file, steps = {}, accepts = {}, uses = {}, seen = {}, why = {}, sticky_done = {}, open_rows = {},
+    retried = {}, offguide = {}, max_acted = 0, passes = {} }
   self.info[gid] = info
   for i = 1, E:num_steps() do
     local s = E:step(i)
@@ -754,7 +751,7 @@ function Driver:snapshot(cur, why, rows, out)
       elite = out.elite,
       -- spec §5.2: the Camping 101 abstraction is "logged as an abstracted-turnin event".
       abstracted_turnin = out.abstracted_turnin,
-      -- Kills paid for this step, and what they (or an open record, at an accept) gave other quests.
+      -- Kills paid for this step, and what they gave other quests in the log.
       kills = out.kills, shared = out.shared,
     },
     level = p.level, xp = p.xp, log = self:log_qids(),
@@ -774,6 +771,20 @@ function Driver:sticky_row(rows, info)
     if r.sticky and (r.action == "C" or r.action == "K") and work
       and not info.sticky_done[r.index] and not self.E:completed(r.index) then
       return r
+    end
+  end
+  return nil
+end
+
+-- The open row (Driver:iterate) whose quest the current step turns in, while the engine
+-- still shows the row (its objectives not done); nil when there is none.
+function Driver:open_row_due(cur, rows, info)
+  if cur.action ~= "T" then return nil end
+  for _, r in ipairs(rows) do
+    if r.sticky and info.open_rows[r.index] and not self.E:completed(r.index) then
+      for _, q in ipairs(r.qids or {}) do
+        if contains(cur.qids or {}, q) then return r end
+      end
     end
   end
   return nil
@@ -896,11 +907,6 @@ function Driver:act(step, rows, info)
   self:wrong_race_class(step)
   local why = self.E:why(step.index)
   self.acting = { gid = step.gid, index = step.index, why = why }
-  -- Acting on a step at or past a record's US line ends that record, a sticky row too.
-  -- A row's own record is safe: it joins the closable records only at end_record, and
-  -- its US line is always below it.
-  local ks = self.W.kill_share
-  if ks then ks:close_through(step.index) end
   local out = self.perform(self.ctx, step)
   local use = self:hidden_use_for(step, out, info)
   local checked = false -- whether out.settle was already checked
@@ -958,17 +964,24 @@ function Driver:iterate()
   -- AutoComplete.lua:382-399, or an unsticky US step, WoWPro_Parser.lua:571). A player does them while
   -- following the guide, so the driver performs each shown sticky C/K row once,
   -- with no advance check and no right-click; then the loop re-reads the engine.
+  -- A row with a later US line is worked through its span and closes at that line
+  -- (the engine completes it when its US step becomes current, WoWPro_Broker.lua:1831-1866),
+  -- so it stays open, unperformed: the US step, performed as the current step, makes its
+  -- kills. A kill counts only for quests in the log when it is made, so making them at
+  -- the S line would keep them from every quest taken inside the span.
   local sticky = self:sticky_row(rows, info)
+  while sticky and self:unsticky_index(sticky) do
+    info.sticky_done[sticky.index] = true
+    info.open_rows[sticky.index] = true
+    sticky = self:sticky_row(rows, info)
+  end
+  -- A turn-in of an open row's quest before its US line: the player finishes the row there.
+  sticky = sticky or self:open_row_due(cur, rows, info)
   if sticky then
     info.sticky_done[sticky.index] = true
+    info.open_rows[sticky.index] = nil
     sticky.gid = sticky.gid or self.gid
-    -- The row's kills are kept until its US line, so a quest accepted before it is
-    -- credited from them (KillShare:begin_record). S!US rows end at once: no record.
-    local ks = self.W.kill_share
-    local us = ks and self:unsticky_index(sticky)
-    if us then ks:begin_record(us) end
     local _, snap = self:act(sticky, rows, info)
-    if us then ks:end_record() end
     snap.sticky = true
     return self:after_settle(sticky)
   end

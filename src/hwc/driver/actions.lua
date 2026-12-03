@@ -254,8 +254,6 @@ local function choose_accept(w, qids, qo)
   return nil, first_reason, first_missing, first_any
 end
 
-local record_shared -- defined below, with the other out.* recorders
-
 local function perform_accept(ctx, step, out)
   local w = ctx.world
   local qo = parse_qo(step.tags and step.tags.questtext)
@@ -321,17 +319,6 @@ local function perform_accept(ctx, step, out)
     fire(ctx, out, "BAG_UPDATE", 0)
   end
 
-  -- Kills an open sticky row made earlier count for this quest's objectives too.
-  local ks = w.kill_share
-  if ks then
-    local shared, bags = ks:on_accept(qid)
-    if #shared > 0 then
-      record_shared(out, shared)
-      fire(ctx, out, "QUEST_LOG_UPDATE")
-      if bags then fire(ctx, out, "BAG_UPDATE", 0) end
-    end
-  end
-
   -- Camping 101 (spec §5.2): the client abstracts levelling the profession and
   -- turns the quest in at once, unless the guide has its own T step or the
   -- character lacks the gating skill. No skill is trained here: a character
@@ -368,7 +355,7 @@ end
 -- Merges what a kill shared with other quests into out.shared: one entry per
 -- (qid, index), summed over the step, in first-seen order. out.shared stays nil until
 -- something is shared (credit_loot_kills reads it as "the log moved").
-function record_shared(out, shared)
+local function record_shared(out, shared)
   if #shared > 0 then out.shared = KillShare.merge(shared, out.shared) end
 end
 

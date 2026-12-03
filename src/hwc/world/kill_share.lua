@@ -13,7 +13,7 @@ KillShare.__index = KillShare
 
 -- tallies[item][rate|stack] = kills not yet turned into items.
 function KillShare.new(world)
-  return setmetatable({ world = world, tallies = {}, records = {} }, KillShare)
+  return setmetatable({ world = world, tallies = {} }, KillShare)
 end
 
 -- Mobs with different rates for one item stay apart: their kills are not equal.
@@ -89,25 +89,13 @@ local function wanted(log, item)
   return false
 end
 
--- Kills of npc a record has already spent on item (turned into it, or left in its tally).
-local function spent(r, npc, item)
-  return r.spent[npc] and r.spent[npc][item] or 0
-end
-
-local function spend(r, npc, item, n)
-  if n <= 0 then return end
-  r.spent[npc] = r.spent[npc] or {}
-  r.spent[npc][item] = (r.spent[npc][item] or 0) + n
-end
-
 -- Adds n kills to item's tally for (rate, stack) and turns the tally into at most room
--- items, which go into the bags. Returns the items added and how many of the n kills
--- were spent on the item: all of them (the tally keeps what it did not use), less
--- those past what filled the room. Those drop nothing, since no quest has room left:
--- they leave the tally like the used kills, but a record still offers them to a later
--- accept. With no room at all the kills do not touch the tally.
+-- items, which go into the bags. Returns the items added. Kills past what filled the
+-- room drop nothing (no quest has room left) and leave the tally like the used ones.
+-- With no room at all the kills do not touch the tally: nothing is banked for an item
+-- no quest in the log wants.
 local function convert(self, item, rate, stack, n, room)
-  if room <= 0 then return 0, 0 end
+  if room <= 0 then return 0 end
   self.tallies[item] = self.tallies[item] or {}
   local t, k = self.tallies[item], key(rate, stack)
   local tally = (t[k] or 0) + n
@@ -115,9 +103,7 @@ local function convert(self, item, rate, stack, n, room)
   t[k] = tally - used
   local added = math.min(items, room)
   if added > 0 then self.world.player:add_item(item, added) end
-  if added == items then return added, n end
-  local wasted = used - kills.cost(rate, added, stack)
-  return added, math.max(0, n - wasted)
+  return added
 end
 
 -- Moves the kill objective (qid, index) by n kills, appending an entry to shared when
@@ -133,18 +119,12 @@ end
 -- kills were made for (it gets them elsewhere), and any objective for that item too.
 -- Each item the mob drops is converted once, and every objective for it that had room
 -- gets an entry with the items added. Returns the list of what was shared and whether
--- the bags changed. While a record is open (begin_record) the kills are also kept in
--- it, with what they were spent on.
+-- the bags changed. Only quests in the log now get anything: a kill never counts for a
+-- quest taken later.
 function KillShare:killed(npc_id, n, skip)
   local w = self.world
   local log = w.log
   local skip_item = skip_item_of(log, skip)
-  local rec = self.open
-  if rec then
-    rec.kills[npc_id] = (rec.kills[npc_id] or 0) + n
-    -- The step adds the items these kills were made for itself.
-    if skip_item then spend(rec, npc_id, skip_item, n) end
-  end
   local done = {}   -- item -> { added, lacking } for the items this batch was converted into
   if skip_item then done[skip_item] = { added = 0, lacking = {} } end
   local shared, bags = {}, false
@@ -163,10 +143,9 @@ function KillShare:killed(npc_id, n, skip)
             done[item] = d
             local listed, rate, stack = kills.dropper_rate(w.catalog, item, npc_id)
             if listed then
-              local room, used
+              local room
               d.lacking, room = wanting(log, item)
-              d.added, used = convert(self, item, rate, stack, n, room)
-              if rec then spend(rec, npc_id, item, used) end
+              d.added = convert(self, item, rate, stack, n, room)
               if d.added > 0 then bags = true end
             end
           end
@@ -178,79 +157,6 @@ function KillShare:killed(npc_id, n, skip)
     end
   end
   return shared, bags
-end
-
--- An open sticky row keeps the kills it makes until its unsticky line, so a quest
--- accepted meanwhile is credited from them (the character was standing there killing).
--- us_index is the guide index of the row's unsticky line. spent[npc][item] counts the
--- kills already spent on an item (the row's own kills made for it, or shared into its
--- tally), so an accept is credited only from the rest.
-function KillShare:begin_record(us_index)
-  self.open = { us_index = us_index, kills = {}, spent = {} }
-end
-
--- Stops adding kills; a record with no kills is discarded.
-function KillShare:end_record()
-  local r = self.open
-  self.open = nil
-  if r and next(r.kills) then self.records[#self.records + 1] = r end
-end
-
-function KillShare:close_through(index)
-  local keep = {}
-  for _, r in ipairs(self.records) do
-    if r.us_index > index then keep[#keep + 1] = r end
-  end
-  self.records = keep
-end
-
-function KillShare:close_all()
-  self.records = {}
-end
-
--- Shares each open record's kills, mob by mob in ascending id, with the objectives of
--- qid only: a kill objective takes them all, an item objective the kills not yet spent
--- on its item, into its room alone. Entries for the same objective are summed; kills is
--- everything offered to it.
-function KillShare:on_accept(qid)
-  local w = self.world
-  local log = w.log
-  local e = log:get(qid)
-  local shared, bags = {}, false
-  if not e then return shared, bags end
-  local offered = {}
-  for _, r in ipairs(self.records) do
-    local npcs = {}
-    for npc in pairs(r.kills) do npcs[#npcs + 1] = npc end
-    table.sort(npcs)
-    for _, npc in ipairs(npcs) do
-      local n = r.kills[npc]
-      for index, obj in ipairs(e.quest.objectives or {}) do
-        local item = kill_item(obj)
-        if obj.kind == "npc" then
-          if kills.objective_kills(w.catalog, obj, e.quest) and has_id(obj.ids, npc) then
-            offered[index] = (offered[index] or 0) + n
-            progress_kills(log, qid, index, n, shared)
-          end
-        elseif item then
-          local listed, rate, stack = kills.dropper_rate(w.catalog, item, npc)
-          local left = n - spent(r, npc, item)
-          if listed and left > 0 then
-            offered[index] = (offered[index] or 0) + left
-            local added, used = convert(self, item, rate, stack, left, obj.count - log:have(qid, index))
-            spend(r, npc, item, used)
-            if added > 0 then
-              bags = true
-              shared[#shared + 1] = { qid = qid, index = index, kills = left, items = added }
-            end
-          end
-        end
-      end
-    end
-  end
-  local out = KillShare.merge(shared)
-  for _, m in ipairs(out) do m.kills = offered[m.index] end
-  return out, bags
 end
 
 -- Removes and returns up to n of the unused kills in the tally of the objective's item

@@ -693,24 +693,16 @@ describe("shared kill credit", function()
     end)
   end
 
-  it("an accept inside an open record's span gets its kills and fires the events", function()
-    local ctx, E, w = setup()
-    actions.perform(ctx, step("A", { 92102 }))
-    w.kill_share:begin_record(9)
-    actions.perform(ctx, step("C", { 92102 }))    -- 75 Shadowmancer kills
-    w.kill_share:end_record()
-    E.fired = {}
-    local o = actions.perform(ctx, step("A", { 92103 }))
-    assert.same({ { qid = 92103, index = 1, kills = 75, items = 20 } }, o.shared)
-    assert.same({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE", "QUEST_LOG_UPDATE", "BAG_UPDATE" }, names(E))
-    assert.is_nil(actions.perform(ctx, step("C", { 92103 })).kills)
-  end)
-
-  it("an accept with no open record is unchanged", function()
+  -- The owner's rule: a kill counts only for quests in the log when it is made.
+  it("an accept gets nothing from kills made before it and fires only the accept events", function()
     local ctx, E = setup()
+    actions.perform(ctx, step("A", { 92102 }))
+    actions.perform(ctx, step("C", { 92102 }))    -- 75 Shadowmancer kills, before 92103
+    E.fired = {}
     local o = actions.perform(ctx, step("A", { 92103 }))
     assert.is_nil(o.shared)
     assert.same({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE" }, names(E))
+    assert.same({ { npc = 2102, count = 60 } }, actions.perform(ctx, step("C", { 92103 })).kills)
   end)
 
   it("a C step completes an objective QuestieDB marks as no kill, with no kills and no XP", function()
