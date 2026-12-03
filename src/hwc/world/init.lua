@@ -1,5 +1,6 @@
 -- The simulated world behind the WoW client stubs (design spec §5).
 local Player = require("hwc.world.player")
+local KillShare = require("hwc.world.kill_share")
 local QuestLog = require("hwc.world.questlog")
 local ReputationState = require("hwc.world.reputation_state")
 
@@ -45,6 +46,7 @@ function World.new(cfg, catalog, clock)
   apply_start(self)
   self.events = {}
   self.log = QuestLog.new(self)
+  self.kill_share = KillShare.new(self)
   -- Faction names come from the catalog's QuestieDB (Catalog:faction_name); a catalog
   -- without them (spec stubs, no QuestieDB) leaves ids shown as "Faction <id>".
   local names = catalog and catalog.faction_name and function(id) return catalog:faction_name(id) end

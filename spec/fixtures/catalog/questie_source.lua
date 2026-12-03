@@ -98,6 +98,11 @@ local NPCS = {
   -- no innkeeper bit) for the arrivals specs' mislabelled-innkeeper case.
   [1572] = { name = "Thorgrum Borrelson", minLevel = 0, maxLevel = 0, rank = 0, npcFlags = 11, zoneID = 38, spawns = { [38] = { { 33.94, 50.95 } } } },
   [2003] = { name = "Fixture Boss", minLevel = 11, maxLevel = 11, rank = 1, spawns = { [1] = { { 62.6, 46.1 } } }, zoneID = 1 },
+  -- Shared kill credit specs: three kill mobs and a talk-to NPC (npcFlags 3).
+  [2101] = { name = "Fixture Raider", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2102] = { name = "Fixture Shadowmancer", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2103] = { name = "Fixture Neophyte", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2104] = { name = "Fixture Envoy", minLevel = 1, maxLevel = 1, rank = 0, npcFlags = 3 },
 }
 
 -- 4990 is listed last on purpose: quest_rewards must sort, not keep row order.
@@ -109,6 +114,10 @@ local ITEMS = {
   [5020] = { name = "Fixture Note" },
   [5021] = { name = "Fixture Map" },
   [4990] = { name = "Fixture Mug", questRewards = { 179 } },
+  -- Shared kill credit specs: 5103 has rates (DROPS), 5101 and 5102 do not.
+  [5101] = { name = "Fixture Charm", npcDrops = { 2102, 2103 } },
+  [5102] = { name = "Fixture Bone", npcDrops = { 2102, 2103, 2101 } },
+  [5103] = { name = "Fixture Sigil" },
 }
 
 local OBJECTS = {
@@ -118,6 +127,7 @@ local OBJECTS = {
 -- Drop tables (Source:drops shape, rate 0-1); 5002 has none, so npcDrops serves it.
 local DROPS = {
   [5001] = { { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } },
+  [5103] = { { npc = 2102, rate = 0.5 }, { npc = 2103, rate = 0.25 } },
 }
 
 -- QuestXP rows {level, xp}; 1006 is in no other table.
