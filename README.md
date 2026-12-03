@@ -136,7 +136,7 @@ when it is stale. The dev server fills the page from `spec/fixtures/findings/<na
     checked against the engine.
 - **QuestieDB** is GPL-3.0. It is downloaded to `~/.hwc` on your machine and
   never committed. See [World and catalog](#world-and-catalog).
-- **The Forever client tables** (taxi nodes, maps, areas) are Blizzard game data,
+- **The Forever client tables** (taxi nodes, maps, areas, item spells) are Blizzard game data,
   downloaded from wago.tools to `~/.hwc/forever` on your machine, converted to JSON
   and never committed. See [World and catalog](#world-and-catalog).
 - **LibDeflate** is vendored under the zlib licence at `src/hwc/vendor/`.
@@ -415,7 +415,7 @@ the comparison may mislead:
 
 - different QuestieDB tag or build
 - different objective counts file
-- different Forever client tables build
+- different Forever client tables build, or the same build read whole in one run and without its item-spell tables in the other
 - different guide filters
 - characters only in one run (left out), e.g. a file from an older hwc that played several characters
 - a character's run stopped early in one run but not the other (findings past the stop show as fixed)
@@ -638,20 +638,24 @@ its drops. hwc does the same (`src/hwc/world/kill_share.lua`):
 - Kills turn into items by the rule hwc uses to plan a drop: with no drop rate,
   3 kills an item; with a rate, the 90% rule on the drops needed (see
   [Objective counts](#objective-counts)). Kills not yet worth an item are kept,
-  per objective and per drop rate and stack. When the quest's own step comes,
-  it asks for that many fewer kills. Mobs with different rates for one item
-  are not pooled.
+  per item and per drop rate and stack, for every quest that wants the item.
+  When a quest's own step comes, it asks for that many fewer kills. Mobs with
+  different rates for one item are not pooled.
 - Objectives of the same quest share with each other too: a kill made for one
   objective also counts for the quest's other objectives that want that mob.
-- An item two quests want is added once. A kill drops one stack of loot, so a
-  batch of kills puts its items in the bags once, and both quests count them
-  there.
-- A quest's kept kills are dropped when it leaves the log.
+- An item two quests want is turned from kills once. A kill drops one stack of
+  loot, so kills go into one count for the item, its items go into the bags
+  once, up to the most any of those quests still lacks, and every quest that
+  wants the item counts them there. Each one that lacked some gets a `shared`
+  entry with the items added.
+- Kept kills for an item are dropped when no quest in the log wants it.
 - A sticky row (`S` … `US`) keeps the kills it makes until its `US` line. A
   quest accepted before that line is credited from them at the accept, except
-  for the item the row itself was killing for: that item is already in the
-  bags. A row tagged `S!US`, or one with no `US` line, keeps nothing. Kept
-  kills end at the `US` line, or when the run moves to another guide.
+  kills already spent on its item: those the row itself made for it, and those
+  that already went into the item's count. Kills that dropped nothing because
+  every quest wanting the item was full still count at the accept. A row
+  tagged `S!US`, or one with no `US` line, keeps nothing. Kept kills end at the
+  `US` line, or when the run moves to another guide.
 
 What stays unshared:
 
@@ -680,7 +684,7 @@ kills, gave other objectives (`{ qid, index, kills, progress }` for a kill
 objective, `items` instead of `progress` for an item objective). Either is
 absent when empty. On a kill step, `shared[].kills` is that step's batch of
 kills; on an accept, it is the total the open sticky rows offered that
-objective. An off-guide `U` step's entry in `offguide` carries the same two
+objective (for an item, the kills not already spent on it). An off-guide `U` step's entry in `offguide` carries the same two
 fields.
 
 ### What counts as a kill
@@ -716,9 +720,9 @@ Known limits:
   kill the target first. hwc under-counts XP there.
 - Drop rates come from QuestieDB's Classic drop table and are unverified for
   Forever, unless the counts file gives one.
-- An `L` tag on a step with no quest pays no kills for an item that a quest in
-  the log makes with its own item; for any other item it pays drop kills, made
-  or not.
+- An `L` tag on a step with no quest pays drop kills for its item unless a quest
+  in the log wants that item in a way that is not a kill (by the rules above).
+  With no such quest it pays drop kills, made or not.
 
 ### Reputation
 

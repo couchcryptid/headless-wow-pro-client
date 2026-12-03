@@ -675,6 +675,13 @@ describe("shared kill credit", function()
     assert.same({ "QUEST_LOG_UPDATE", "BAG_UPDATE" }, names(E))
   end)
 
+  it("a questless loot step pays no kills for an item an in-log quest gets by talking", function()
+    local ctx = setup()
+    actions.perform(ctx, step("A", { 92108 }))   -- 5101 with QuestieDB's talk icon
+    local o = actions.perform(ctx, step("K", {}, { lootitem = "5101 2" }))
+    assert.is_nil(o.kills)
+  end)
+
   it("an accept inside an open record's span gets its kills and fires the events", function()
     local ctx, E, w = setup()
     actions.perform(ctx, step("A", { 92102 }))

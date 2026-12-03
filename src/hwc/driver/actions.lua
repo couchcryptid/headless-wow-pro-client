@@ -515,11 +515,11 @@ local function perform_objectives(ctx, step, out)
   after_levels(ctx, out.levels)
 end
 
--- The made_by of an in-log quest's objective for item id: that quest's own item makes it.
-local function made_by_in_log(log, id)
+-- An in-log quest's objective for item id, if any: it says how the item is obtained.
+local function objective_in_log(log, id)
   for _, qid in ipairs(log.order or {}) do
     for _, obj in ipairs(log:get(qid).quest.objectives or {}) do
-      if obj.kind == "item" and obj.made_by and obj.ids and obj.ids[1] == id then return obj.made_by end
+      if obj.kind == "item" and obj.ids and obj.ids[1] == id then return obj end
     end
   end
 end
@@ -532,11 +532,12 @@ end
 local function credit_loot_kills(ctx, step, out)
   for _, it in ipairs(parse_loot(step.tags and step.tags.lootitem)) do
     local need = it.n - ctx.world.player:item_count(it.id)
-    if need > 0 then
-      -- An item a quest in the log makes pays no kills, like one with no dropper;
-      -- apply_item_tag still adds it.
-      local levels, elite = credit_kills(ctx, out,
-        { kind = "item", ids = { it.id }, count = need, made_by = made_by_in_log(ctx.world.log, it.id) })
+    local obj = objective_in_log(ctx.world.log, it.id)
+    -- An item an in-log quest gets some other way than killing (its own item makes it,
+    -- or it is talked for, used, ...) pays no kills, like one with no dropper;
+    -- apply_item_tag still adds it.
+    if need > 0 and not (obj and not kills.is_kill_objective(obj)) then
+      local levels, elite = credit_kills(ctx, out, { kind = "item", ids = { it.id }, count = need })
       out.levels = out.levels + levels
       out.elite = out.elite or elite
     end

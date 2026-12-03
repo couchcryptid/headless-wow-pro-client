@@ -613,7 +613,12 @@ text.DIFF_WARNINGS = {
   counts = function()
     return "different objective counts file; changes may come from the data, not the guide"
   end,
+  -- Another build, or the same build read whole on one side and in part on the other.
   forever = function(a)
+    if a.old_state then
+      return string.format("different Forever tables: %s → %s; changes may come from the data, not the guide",
+        a.old_state, a.new_state)
+    end
     return string.format("different Forever client tables: build %s → %s; changes may come from the data, not the guide",
       tostring(a.old or "none"), tostring(a.new or "none"))
   end,

@@ -247,6 +247,21 @@ describe("diff.compare", function()
         doc({ catalog = cat("1.15.8.64034") }))))
     end)
 
+    it("warns when the Forever client tables are the same build but differ in what is present", function()
+      local function cat(f)
+        f.build = "1.15.8.64034"
+        return { questie = { tag = "v1.1.2", build = "e1652ce" }, counts = { present = false }, forever = f }
+      end
+      local missing = "item-spell tables missing: run hwc update"
+      local r = diff.compare(doc({ commit = "b", catalog = cat({ present = true, note = missing }) }),
+        doc({ catalog = cat({ present = true }) }))
+      assert.same({ "forever" }, codes(r))
+      assert.equal("different Forever tables: " .. missing .. " → complete; changes may come from the data, not the guide",
+        r.warnings[1].message)
+      assert.same({}, codes(diff.compare(doc({ commit = "b", catalog = cat({ present = true, note = missing }) }),
+        doc({ catalog = cat({ present = true, note = missing }) }))))
+    end)
+
     it("does not warn when filters are nil on one side and empty on the other", function()
       local r = diff.compare(doc({ filters = nil, commit = "b" }), doc({ filters = {} }))
       assert.same({}, r.warnings)
