@@ -55,6 +55,23 @@ QUESTS[1017] = { name = "Fixture Credit No Group", requiredLevel = 1, questLevel
   objectives = { nil, nil, nil, nil, { { nil, 2003 } } } }
 QUESTS[1018] = { name = "Fixture Credit Outside Group", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, nil, nil, { { { 2001 }, 2003 } } } }
+-- QuestieDB objective icons (the last field of an objective entry; 0 is "none given"):
+-- 17 interact, 5 talk. 1020's icon 42 is not one QuestieDB defines.
+QUESTS[1019] = { name = "Fixture Icons", requiredLevel = 1, questLevel = 5,
+  objectives = { { { 2101, "Fixture Raider", 17 }, { 2102, "Fixture Shadowmancer", 0 } }, nil,
+    { { 5101, "Fixture Charm", 5 } }, nil, { { { 2101, 2103 }, 2101, nil, 17 } } } }
+QUESTS[1020] = { name = "Fixture Unknown Icon", requiredLevel = 1, questLevel = 5,
+  objectives = { { { 2101, "Fixture Raider", 42 } } } }
+-- Objective items made by using a quest-provided item (the Forever fixture tables: 5201's
+-- spell creates 5202; 5206's and 5207's create 5205), 2944 The Super Snapper FX's shape:
+-- 1021 hands over 5201; 1022 wants 5202 but provides nothing; 1023 lists both makers of
+-- 5205 in requiredSourceItems.
+QUESTS[1021] = { name = "Fixture Snapper", requiredLevel = 1, questLevel = 5, sourceItemId = 5201,
+  objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } } }
+QUESTS[1022] = { name = "Fixture Snapshot Buyer", requiredLevel = 1, questLevel = 5,
+  objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } } }
+QUESTS[1023] = { name = "Fixture Two Makers", requiredLevel = 1, questLevel = 5, requiredSourceItems = { 5207, 5206 },
+  objectives = { nil, nil, { { 5205, "Fixture Print" } } } }
 QUESTS[1016] = { name = "Fixture Two Removed", requiredLevel = 1, questLevel = 5,
   objectives = { nil, nil, { { 5002, "Fixture Fang" }, { 5020, "Fixture Note" }, { 5001, "Fixture Pelt" } } },
   objectivesText = { "Bring 3 Fixture Pelts." } }
@@ -89,6 +106,11 @@ QUESTS[1142] = { name = "Fixture Loop", preQuestSingle = { 1141 }, nextQuestInCh
 QUESTS[1143] = { name = "Fixture Loop", preQuestSingle = { 1142 }, nextQuestInChain = 1142 }
 QUESTS[1131] = { name = "Fixture Solo" }
 QUESTS[1132] = { name = "Fixture Solo", preQuestSingle = { 1105 } }
+-- Counts file item rates: 5103 has a hand-checked rate.
+QUESTS[1133] = { name = "Fixture Sigils Catalog", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5103, "Fixture Sigil" } } }, objectivesText = { "Get 4 Fixture Sigil." } }
+-- Item notes on the quest: 5104 has a left-out dropper; 5105 has no dropper, only an object.
+QUESTS[1134] = { name = "Fixture Gem Hunt", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5104, "Fixture Gem" } } }, objectivesText = { "Get 2 Fixture Gem." } }
+QUESTS[1135] = { name = "Fixture Bottle Hunt", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5105, "Fixture Bottle" } } }, objectivesText = { "Get 2 Fixture Bottle." } }
 
 local NPCS = {
   [2001] = { name = "Fixture Giver", minLevel = 5, maxLevel = 5, rank = 0, spawns = { [12] = { { 10.5, 20.5 }, { 11, 21 } } },
@@ -98,17 +120,39 @@ local NPCS = {
   -- no innkeeper bit) for the arrivals specs' mislabelled-innkeeper case.
   [1572] = { name = "Thorgrum Borrelson", minLevel = 0, maxLevel = 0, rank = 0, npcFlags = 11, zoneID = 38, spawns = { [38] = { { 33.94, 50.95 } } } },
   [2003] = { name = "Fixture Boss", minLevel = 11, maxLevel = 11, rank = 1, spawns = { [1] = { { 62.6, 46.1 } } }, zoneID = 1 },
+  -- Shared kill credit specs: three kill mobs and a talk-to NPC (npcFlags 3).
+  [2101] = { name = "Fixture Raider", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2102] = { name = "Fixture Shadowmancer", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2103] = { name = "Fixture Neophyte", minLevel = 1, maxLevel = 1, rank = 0 },
+  [2104] = { name = "Fixture Envoy", minLevel = 1, maxLevel = 1, rank = 0, npcFlags = 3 },
 }
 
 -- 4990 is listed last on purpose: quest_rewards must sort, not keep row order.
 local ITEMS = {
-  [5001] = { name = "Fixture Pelt", npcDrops = { 2003 } },
+  [5001] = { name = "Fixture Pelt", npcDrops = { 2001, 2003 } },
   [5002] = { name = "Fixture Fang", npcDrops = { 2001, 2002 } },
   [5003] = { name = "Fixture Fang" },
   [5004] = { name = "Fixture Keg", questRewards = { 179 } },
   [5020] = { name = "Fixture Note" },
   [5021] = { name = "Fixture Map" },
   [4990] = { name = "Fixture Mug", questRewards = { 179 } },
+  -- Shared kill credit specs: 5103 has rates (DROPS), 5101 and 5102 do not.
+  [5101] = { name = "Fixture Charm", npcDrops = { 2102, 2103 } },
+  [5102] = { name = "Fixture Bone", npcDrops = { 2102, 2103, 2101 } },
+  [5103] = { name = "Fixture Sigil", npcDrops = { 2102, 2103 } },
+  -- The record names the droppers; DROPS gives only their rates. 5104's table also lists a
+  -- mob the record does not; 5105 is picked up from an object, with a table dropper all the
+  -- same (3900 Pupellyverbos Port's shape); 5106 has a record dropper the table lacks.
+  [5104] = { name = "Fixture Gem", npcDrops = { 2101 } },
+  [5105] = { name = "Fixture Bottle", objectDrops = { 3001 } },
+  -- 5202 is made with 5201 (the Forever fixture tables) yet its record lists a dropper,
+  -- as QuestieDB lists Gammerita for 9330 Snapshot of Gammerita.
+  [5201] = { name = "Fixture Camera" },
+  [5202] = { name = "Fixture Snapshot", npcDrops = { 2101 } },
+  [5205] = { name = "Fixture Print", npcDrops = { 2101 } },
+  [5106] = { name = "Fixture Tusk", npcDrops = { 2103, 2101 }, vendors = { 2001 }, itemDrops = { 5004 } },
+  -- 5107's table lists two mobs its record does not.
+  [5107] = { name = "Fixture Plume", npcDrops = { 2101 } },
 }
 
 local OBJECTS = {
@@ -118,6 +162,11 @@ local OBJECTS = {
 -- Drop tables (Source:drops shape, rate 0-1); 5002 has none, so npcDrops serves it.
 local DROPS = {
   [5001] = { { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } },
+  [5103] = { { npc = 2102, rate = 0.5 }, { npc = 2103, rate = 0.25 } },
+  [5104] = { { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.25 } },
+  [5105] = { { npc = 2003, rate = 0.016923 } },
+  [5106] = { { npc = 2103, rate = 0.5 } },
+  [5107] = { { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.25 }, { npc = 2103, rate = 0.25 } },
 }
 
 -- QuestXP rows {level, xp}; 1006 is in no other table.

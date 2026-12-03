@@ -12,5 +12,14 @@
         { "kind": "item", "id": 2665, "count": 0 }
       ]
     }
+  },
+  "items": {
+    "266425": {
+      "source": "how this was checked (e.g. item page read 2026-12-03: drops/kills as listed; stack 1-3 in equal thirds)",
+      "drops": [
+        { "npc": 256798, "rate": 0.224, "stack": 2 },
+        { "npc": 254560, "rate": 0.1725 }
+      ]
+    }
   }
 }

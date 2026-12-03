@@ -19,8 +19,13 @@ report.GAPS = {
   "dungeon runs and instance XP (spec §3)",
   -- QuestieDB's objective rows have no counts: they come from its quest text or the counts file.
   "objective counts in neither QuestieDB's quest text nor the counts file are taken as 1, so kills and kill XP may run short",
-  -- Ruling AC: kill vs talk-to is a heuristic (kills.objective_kills).
-  "talk-to NPC objectives may be credited as kills",
+  -- kills.is_kill_objective: QuestieDB's objective icon decides what is a kill. With no
+  -- icon, the older talk-to guess from NPC flags still decides (kills.objective_kills).
+  "a talk-to NPC objective QuestieDB gives no icon may still be credited as a kill",
+  -- An interact or event icon pays no kill, though some need the target killed first.
+  "an objective QuestieDB marks interact or event pays no kill XP, even when the player must kill the target first",
+  -- Catalog:item: rates come from QuestieDB's Classic drop table or the counts file.
+  "drop rates come from QuestieDB's Classic drop table, unverified for Forever, unless the counts file gives one",
   -- Catalog:quest_rewards: QuestieDB has no reward counts and no choice/fixed split.
   "quest rewards give one of each item QuestieDB lists, choice rewards included",
   -- Subzones (Anvilmar, Kharanos, ...) come only from R steps; IZ-gated class-training notes may stay hidden.

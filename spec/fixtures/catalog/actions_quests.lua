@@ -32,4 +32,27 @@ XP[92011] = { 1, 50 }
 QUESTS[98319] = { name = "Secure the Mountain", questLevel = 1, requiredLevel = 1, objectives = { { { 278166, "Mountaineer Cornelius' body located" } } }, objectivesText = { "Get 1 Mountaineer Cornelius' body located." } }
 XP[98319] = { 1, 50 }
 
+QUESTS[92101] = { name = "Fixture Saving", questLevel = 1, requiredLevel = 1, objectives = { { { 2101, "Fixture Raider" }, { 2102, "Fixture Shadowmancer" }, { 2103, "Fixture Neophyte" } } }, objectivesText = { "Get 8 Fixture Raider, 8 Fixture Shadowmancer, 8 Fixture Neophyte." } }
+XP[92101] = { 1, 50 }
+QUESTS[92102] = { name = "Fixture Trinkets", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm" } } }, objectivesText = { "Get 25 Fixture Charm." } }
+XP[92102] = { 1, 50 }
+QUESTS[92103] = { name = "Fixture Biting", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5102, "Fixture Bone" } } }, objectivesText = { "Get 20 Fixture Bone." } }
+XP[92103] = { 1, 50 }
+QUESTS[92104] = { name = "Fixture Sigils", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5103, "Fixture Sigil" } } }, objectivesText = { "Get 4 Fixture Sigil." } }
+XP[92104] = { 1, 50 }
+QUESTS[92105] = { name = "Fixture Parley", questLevel = 1, requiredLevel = 1, objectives = { { { 2104, "Fixture Envoy" } } }, objectivesText = { "Get 1 Fixture Envoy." } }
+XP[92105] = { 1, 50 }
+QUESTS[92106] = { name = "Fixture More Charms", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm" } } }, objectivesText = { "Get 30 Fixture Charm." } }
+XP[92106] = { 1, 50 }
+-- Objectives QuestieDB marks as no kill: Shadowmancers tamed (icon 17 interact), Charms
+-- given by talking (icon 5 talk).
+QUESTS[92107] = { name = "Fixture Taming", questLevel = 1, requiredLevel = 1, objectives = { { { 2102, "Fixture Shadowmancer", 17 } } }, objectivesText = { "Get 8 Fixture Shadowmancer." } }
+XP[92107] = { 1, 50 }
+QUESTS[92108] = { name = "Fixture Charm Talk", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5101, "Fixture Charm", 5 } } }, objectivesText = { "Get 5 Fixture Charm." } }
+XP[92108] = { 1, 50 }
+-- An objective item made by using the item the quest hands over (5201 makes 5202 in the
+-- Forever fixture tables); its record still lists Raiders as droppers.
+QUESTS[92109] = { name = "Fixture Snapper Run", questLevel = 1, requiredLevel = 1, sourceItemId = 5201, objectives = { nil, nil, { { 5202, "Fixture Snapshot" } } }, objectivesText = { "Get 1 Fixture Snapshot." } }
+XP[92109] = { 1, 50 }
+
 return { quests = QUESTS, xp = XP }

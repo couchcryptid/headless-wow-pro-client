@@ -579,7 +579,11 @@ local function clauses(f, ctx)
   elseif s == "arrival-data-gap" then
     return gap_sentence(f)
   elseif s == "emulation-gap" then
-    -- aura-not-emulated is the only reason (aura stub design, 2026-11-23).
+    if (f.reasons or {})[1] == "sticky-row-unpaid" then
+      return "hwc deferred this sticky row to its US line, but the guide was left before that line "
+        .. "paid it, so its objectives were never done."
+    end
+    -- Otherwise aura-not-emulated (aura stub design, 2026-11-23).
     return "hwc doesn't emulate auras, so the buff this step checks (BUFF " .. tostring(f.buff or "?")
       .. ") never appears; the client clicked the step off."
   elseif s == "lua-error" then
@@ -612,6 +616,15 @@ text.DIFF_WARNINGS = {
   end,
   counts = function()
     return "different objective counts file; changes may come from the data, not the guide"
+  end,
+  -- Another build, or the same build read whole on one side and in part on the other.
+  forever = function(a)
+    if a.old_state then
+      return string.format("different Forever tables: %s → %s; changes may come from the data, not the guide",
+        a.old_state, a.new_state)
+    end
+    return string.format("different Forever client tables: build %s → %s; changes may come from the data, not the guide",
+      tostring(a.old or "none"), tostring(a.new or "none"))
   end,
   filters = function() return "different guide filters" end,
   combos = function(a)

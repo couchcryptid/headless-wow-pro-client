@@ -47,6 +47,7 @@
 -- (alternatives such as 5926^5927^5928 are race/class variants); C/K/T act on the
 -- first listed id in the log (qids[1] when none is).
 local kills = require("hwc.world.kills")
+local KillShare = require("hwc.world.kill_share")
 local xp = require("hwc.world.xp")
 local gap = require("hwc.findings.gap")
 local flight = require("hwc.driver.flight")
@@ -335,18 +336,71 @@ local function perform_accept(ctx, step, out)
   end
 end
 
--- Credits the kill XP of an objective (drop kills for items); returns levels, elite.
-local function credit_kills(ctx, objective, quest)
+-- Adds a paid kill to out.kills (one entry per mob, sorted by npc). rate, stack and
+-- rate_from are kept only for a drop with a known rate, so run logs stay small.
+local function record_kills(out, k)
+  out.kills = out.kills or {}
+  for _, e in ipairs(out.kills) do
+    if e.npc == k.npc_id then
+      e.count = e.count + k.count
+      return
+    end
+  end
+  local e = { npc = k.npc_id, count = k.count }
+  if k.rate then e.rate, e.stack, e.rate_from = k.rate, k.stack, k.rate_from end
+  out.kills[#out.kills + 1] = e
+  table.sort(out.kills, function(a, b) return a.npc < b.npc end)
+end
+
+-- Merges what a kill shared with other quests into out.shared: one entry per
+-- (qid, index), summed over the step, in first-seen order. out.shared stays nil until
+-- something is shared (credit_loot_kills reads it as "the log moved").
+local function record_shared(out, shared)
+  if #shared > 0 then out.shared = KillShare.merge(shared, out.shared) end
+end
+
+-- True when a kill this step shared put items in the bags.
+local function shared_items(out)
+  for _, e in ipairs(out.shared or {}) do
+    if e.items then return true end
+  end
+  return false
+end
+
+local function has_fired(out, event)
+  for _, e in ipairs(out.events) do
+    if e == event then return true end
+  end
+  return false
+end
+
+-- Credits the kill XP of an objective (drop kills for items) and shares the kills with
+-- the rest of the log; returns levels, elite. qid and index name the objective the
+-- kills are for: an item objective first draws on kills already tallied for it, and
+-- the kills are not shared back to it. Both are nil for a step with no quest
+-- (credit_loot_kills).
+local function credit_kills(ctx, out, objective, quest, qid, index)
   local w = ctx.world
   local k = w.catalog and kills.objective_kills(w.catalog, objective, quest)
   if not k then return 0, false end
+  local ks = w.kill_share
+  if ks and qid and objective.kind == "item" then
+    k.count = k.count - ks:take(qid, index, k.rate, k.count, k.stack)
+  end
+  if k.count <= 0 then return 0, k.elite end
   local _, levels = kills.credit(w.player, k, (ctx.cfg and ctx.cfg.party_size) or 1)
+  record_kills(out, k)
+  if ks then
+    local shared = ks:killed(k.npc_id, k.count, qid and { qid = qid, index = index } or nil)
+    record_shared(out, shared)
+  end
   return levels, k.elite
 end
 
 -- Credits one objective's progress delta: kill XP (drop kills for items) and the items.
-local function credit_objective(ctx, out, quest, obj, delta)
-  local levels, elite = credit_kills(ctx, { kind = obj.kind, ids = obj.ids, count = delta }, quest)
+local function credit_objective(ctx, out, quest, qid, index, obj, delta)
+  local levels, elite = credit_kills(ctx, out,
+    { kind = obj.kind, ids = obj.ids, how = obj.how, made_by = obj.made_by, count = delta }, quest, qid, index)
   local items = false
   if obj.kind == "item" and obj.ids and obj.ids[1] then
     add_item(ctx, out, obj.ids[1], delta)
@@ -433,7 +487,7 @@ local function perform_objectives(ctx, step, out)
         add_item(ctx, out, obj.ids[1], delta)
         items_changed = true
       elseif delta > 0 then
-        local levels, elite, items = credit_objective(ctx, out, quest, obj, delta)
+        local levels, elite, items = credit_objective(ctx, out, quest, qid, t.index, obj, delta)
         -- An item objective's progress is the bag count credit_objective just changed.
         if not items then w.log:progress(qid, t.index, delta) end
         out.levels = out.levels + levels
@@ -444,8 +498,24 @@ local function perform_objectives(ctx, step, out)
   end
 
   fire(ctx, out, "QUEST_LOG_UPDATE")
-  if items_changed then fire(ctx, out, "BAG_UPDATE", 0) end
+  if items_changed or shared_items(out) then fire(ctx, out, "BAG_UPDATE", 0) end
   after_levels(ctx, out.levels)
+end
+
+-- Whether item id is got by killing, judged from every in-log objective for it: yes when
+-- none wants it (it has droppers) or when at least one wants it as a kill drop; no when
+-- every one gets it some other way (its own item makes it, or it is talked for, used, ...).
+local function loot_by_kills(log, id)
+  local any = false
+  for _, qid in ipairs(log.order or {}) do
+    for _, obj in ipairs(log:get(qid).quest.objectives or {}) do
+      if obj.kind == "item" and obj.ids and obj.ids[1] == id then
+        if kills.is_kill_objective(obj) then return true end
+        any = true
+      end
+    end
+  end
+  return not any
 end
 
 -- A C/K with no quest (AVAILABLE only gates it: Riverglades K Scaldaron|AVAILABLE|95935|
@@ -456,12 +526,16 @@ end
 local function credit_loot_kills(ctx, step, out)
   for _, it in ipairs(parse_loot(step.tags and step.tags.lootitem)) do
     local need = it.n - ctx.world.player:item_count(it.id)
-    if need > 0 then
-      local levels, elite = credit_kills(ctx, { kind = "item", ids = { it.id }, count = need })
+    -- An item the log gets only some other way than killing pays no kills, like one
+    -- with no dropper; apply_item_tag still adds it.
+    if need > 0 and loot_by_kills(ctx.world.log, it.id) then
+      local levels, elite = credit_kills(ctx, out, { kind = "item", ids = { it.id }, count = need })
       out.levels = out.levels + levels
       out.elite = out.elite or elite
     end
   end
+  -- Shared kills move the quest log (a kill objective rises, or items arrive).
+  if out.shared then fire(ctx, out, "QUEST_LOG_UPDATE") end
   after_levels(ctx, out.levels)
 end
 
@@ -918,6 +992,8 @@ function actions.perform(ctx, step)
     if step.action ~= "L" then perform_level(ctx, step, out) end
     apply_item_tag(ctx, step, out)
     apply_training_tags(ctx, step, out)
+    -- Items a shared kill added are not in apply_item_tag's count; the bags changed.
+    if shared_items(out) and not has_fired(out, "BAG_UPDATE") then fire(ctx, out, "BAG_UPDATE", 0) end
   end
   finish_bags(ctx, out)
   out.elite = out.elite or (step.tags ~= nil and step.tags.elite ~= nil and step.tags.elite ~= false)

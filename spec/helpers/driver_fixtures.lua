@@ -27,7 +27,7 @@ local function new_catalog(opts)
     return xp(self, id)
   end
   local forever_dir = not (opts and opts.forever == false) and FOREVER or nil
-  return catalog.load({ catalog = { questie_source = src, forever_dir = forever_dir } })
+  return catalog.load({ catalog = { questie_source = src, forever_dir = forever_dir, counts = opts and opts.counts and (FIX .. "/counts.json") or nil } })
 end
 
 -- Fake engine: fire records { event, args... }, settle reports no limit hit,
@@ -47,7 +47,7 @@ local function step(action, qids, tags, name)
   return { index = 1, action = action, name = name or "x", qids = qids, tags = tags or {} }
 end
 
--- opts.forever = false: no Forever tables; opts.arrivals: first-party facts in place of
+-- opts.forever = false: no Forever tables; opts.counts: load the fixture counts file; opts.arrivals: first-party facts in place of
 -- hwc.world.arrivals.
 local function setup(race, steps, opts)
   opts = opts or {}
@@ -72,7 +72,8 @@ end
 
 -- Scripted engine for the driver loop specs (spec/driver/run_spec.lua).
 -- guides = { [gid] = { startlevel, next_gid, file, steps = { {action, name, qids, tags,
---   sticky, hidden (never in rows), why, outcome = {kind, reason, grind}} } } }.
+--   sticky, hidden (never in rows), after = i (not in rows or current until index i is
+--   completed), why, outcome = {kind, reason, grind, kills, shared}} } } }.
 -- script = { [gid] = { [index] = { complete = {i...}, switch = gid, level = n, done = bool,
 --   on_manual = { uncomplete = {i...}, switch = gid } } } }: the settle after the
 -- driver acts on (or right-clicks) gid:index applies the entry. With no entry an
@@ -90,20 +91,29 @@ local function scripted_engine(guides, script, start, world)
     return { gid = gid, startlevel = g.startlevel, endlevel = g.endlevel, next_gid = g.next_gid,
       file = g.file, done = self.done[gid] }
   end
+  -- qid is the engine's raw QID string: the qids joined, unless the step sets it (false: no
+  -- QID, as for an ACTIVE-only step whose qids come from ACTIVE).
   function E:step(i)
     local s = steps()[i]
     if not s then return nil end
+    local qid = s.qid
+    if qid == nil and s.qids and #s.qids > 0 then qid = table.concat(s.qids, "^") end
     return { index = i, gid = self.cur_gid, action = s.action, name = s.name, qids = s.qids or {},
-      tags = s.tags or {}, rep = s.rep, line = 100 + i }
+      qid = qid or nil, tags = s.tags or {}, rep = s.rep, line = 100 + i }
   end
   function E:num_steps() return #steps() end
   function E:completed(i, gid) return self.comp[gid or self.cur_gid][i] == true end
+  -- An uncompleted step the engine shows: not hidden, and its `after` step completed.
+  local function shown(i, s)
+    local comp = E.comp[E.cur_gid]
+    return not comp[i] and not s.hidden and (s.after == nil or comp[s.after] == true)
+  end
   function E:why(i) return steps()[i] and steps()[i].why end
   function E:rows()
     local out = {}
     for pass = 1, 2 do
       for i, s in ipairs(steps()) do
-        if not self.comp[self.cur_gid][i] and not s.hidden and ((pass == 1) == (s.sticky == true)) then
+        if shown(i, s) and ((pass == 1) == (s.sticky == true)) then
           local st = self:step(i)
           st.sticky = s.sticky == true
           out[#out + 1] = st
@@ -114,7 +124,7 @@ local function scripted_engine(guides, script, start, world)
   end
   function E:current()
     for i, s in ipairs(steps()) do
-      if not self.comp[self.cur_gid][i] and not s.sticky and not s.hidden then return self:step(i) end
+      if shown(i, s) and not s.sticky then return self:step(i) end
     end
     return nil
   end
@@ -169,7 +179,7 @@ local function scripted_engine(guides, script, start, world)
       missing_any = o.missing_any, arrivals = o.arrivals,
       -- Travel steps' arrival fields (hwc.driver.flight header).
       data_gap = o.data_gap, named = o.named, arrived = o.arrived, resolved_by = o.resolved_by,
-      classify = o.classify }
+      classify = o.classify, kills = o.kills, shared = o.shared }
     E.performed = E.performed or {}
     E.performed[#E.performed + 1] = step
     -- o.records: world events this step's action leaves behind (quest_accept / quest_turn_in).

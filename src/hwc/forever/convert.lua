@@ -11,6 +11,16 @@ M.TABLES = {
     keep = { "UiMapID", "MapID", "AreaID", "Region_0", "Region_1", "Region_3", "Region_4" } },
   { name = "AreaTable", keep = { "ID", "AreaName_lang", "ParentAreaID", "ContinentID" } },
   { name = "WMOAreaTable", keep = { "AreaName_lang", "AreaTableID" } },
+  -- Item-spell tables: an item's effect casts a spell; a SpellEffect with Effect 24
+  -- ("create item") makes EffectItemType. Only those rows are kept: the table is large
+  -- and nothing else in it is read. `optional`: a build installed before these were
+  -- added lacks them; db.open still opens it, install.verify does not pass it.
+  { name = "ItemXItemEffect", keep = { "ItemEffectID", "ItemID" }, optional = true },
+  { name = "ItemEffect", keep = { "ID", "SpellID" }, optional = true },
+  { name = "SpellEffect", keep = { "SpellID", "Effect", "EffectItemType" }, optional = true,
+    -- r holds the raw cells: a create row with an empty or non-numeric item is kept, so
+    -- typing it fails the conversion rather than dropping it unseen.
+    where = function(r) return tonumber(r.Effect) == 24 and tonumber(r.EffectItemType) ~= 0 end },
 }
 
 local function find_table(name)
@@ -37,23 +47,29 @@ function M.table(name, text)
   end
   local rows = {}
   for n, raw in ipairs(parsed.rows) do
-    local row = {}
-    for i, col in ipairs(spec.keep) do
-      local cell = raw[index[col]]
-      if cell == nil then
-        error(("hwc: forever: %s: row %d: missing value for %s"):format(name, n, col), 0)
-      end
-      if is_name(col) then
-        row[i] = cell
-      else
-        local v = tonumber(cell)
-        if v == nil then
-          error(("hwc: forever: %s: row %d: %s is not a number: %q"):format(name, n, col, cell), 0)
+    -- The filter sees the raw cells, so a row it drops is never typed (a SpellEffect
+    -- row that creates nothing may leave EffectItemType empty).
+    local cells = {}
+    for _, col in ipairs(spec.keep) do cells[col] = raw[index[col]] end
+    if not spec.where or spec.where(cells) then
+      local row = {}
+      for i, col in ipairs(spec.keep) do
+        local cell = cells[col]
+        if cell == nil then
+          error(("hwc: forever: %s: row %d: missing value for %s"):format(name, n, col), 0)
         end
-        row[i] = v
+        if is_name(col) then
+          row[i] = cell
+        else
+          local v = tonumber(cell)
+          if v == nil then
+            error(("hwc: forever: %s: row %d: %s is not a number: %q"):format(name, n, col, cell), 0)
+          end
+          row[i] = v
+        end
       end
+      rows[#rows + 1] = row
     end
-    rows[n] = row
   end
   return { columns = spec.keep, rows = rows }
 end

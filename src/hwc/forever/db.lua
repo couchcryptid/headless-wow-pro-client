@@ -1,7 +1,9 @@
 -- Reads the installed Forever client tables (hwc.forever.install) and derives
 -- what the arrival emulation needs: taxi nodes placed on their landing map,
 -- the continent of a map, and the set of area names (design spec section 1).
+-- Also which items a quest-provided item's spell creates (created_by).
 local dkjson = require("dkjson")
+local lfs = require("lfs")
 local home = require("hwc.forever.home")
 local convert = require("hwc.forever.convert")
 
@@ -36,14 +38,25 @@ function M.open(dir)
   if not dir then return nil, "none installed" end
   local release = read_json(dir .. "/" .. home.RELEASE_FILE)
   if not release then return nil, "none installed" end
-  local self = setmetatable({ build = release.build, dir = dir }, DB)
+  -- missing: optional tables the build lacks (installed before they were added) or
+  -- that are not readable table JSON.
+  local self = setmetatable({ build = release.build, dir = dir, missing = {} }, DB)
   local t = {}
   for _, spec in ipairs(convert.TABLES) do
-    local tbl, err = read_json(dir .. "/" .. spec.name .. ".json")
-    if not tbl or type(tbl.rows) ~= "table" or type(tbl.columns) ~= "table" then
+    local path = dir .. "/" .. spec.name .. ".json"
+    local tbl, err
+    if lfs.attributes(path, "mode") or not spec.optional then tbl, err = read_json(path) end
+    local ok = tbl and type(tbl.rows) == "table" and type(tbl.columns) == "table"
+    if ok then
+      t[spec.name] = records(tbl)
+    elseif spec.optional then
+      -- An optional table that is absent or unreadable is left out like one the build
+      -- predates: only the made-item check needs it, and hwc update rewrites it.
+      self.missing[#self.missing + 1] = spec.name
+      t[spec.name] = {}
+    else
       return nil, err or ("hwc: forever: " .. spec.name .. ".json is not table JSON")
     end
-    t[spec.name] = records(tbl)
   end
   self:_index(t)
   return self
@@ -71,6 +84,40 @@ function DB:_index(t)
     if w > 0 and h > 0 and (not best or w * h > best[1] * best[2]) then self._yards[a.UiMapID] = { w, h } end
   end
   self._taxi = t.TaxiNodes
+  self:_index_created_by(t)
+end
+
+-- created item -> sorted ids of the items whose effect's spell creates it.
+function DB:_index_created_by(t)
+  local spell_of, makes = {}, {}
+  for _, e in ipairs(t.ItemEffect) do spell_of[e.ID] = e.SpellID end
+  for _, s in ipairs(t.SpellEffect) do
+    local list = makes[s.SpellID] or {}
+    makes[s.SpellID] = list
+    list[#list + 1] = s.EffectItemType
+  end
+  local sets = {}
+  for _, x in ipairs(t.ItemXItemEffect) do
+    for _, made in ipairs(makes[spell_of[x.ItemEffectID]] or {}) do
+      sets[made] = sets[made] or {}
+      sets[made][x.ItemID] = true
+    end
+  end
+  self._created_by = {}
+  for made, set in pairs(sets) do
+    local ids = {}
+    for id in pairs(set) do ids[#ids + 1] = id end
+    table.sort(ids)
+    self._created_by[made] = ids
+  end
+end
+
+-- The items whose spell creates `item_id`, in id order; empty when none (or when the
+-- build lacks the item-spell tables).
+function DB:created_by(item_id)
+  local ids = {}
+  for i, id in ipairs(self._created_by[item_id] or {}) do ids[i] = id end
+  return ids
 end
 
 -- A map's width and height in yards (TomTom stub design, 2026-11-23): the largest

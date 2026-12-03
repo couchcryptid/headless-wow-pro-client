@@ -115,6 +115,65 @@ describe("catalog (fixtures)", function()
     return path
   end
 
+  describe("counts file item drop rates", function()
+    local function load_with(path) return catalog.load(fixture_cfg { counts = path }) end
+
+    it("replaces a QuestieDB rate, keeps the others, and marks where it came from", function()
+      assert.same({ { npc = 2102, rate = 0.5, stack = 2, from = "counts file" }, { npc = 2103, rate = 0.25 } },
+        cat:item(5103).drops)
+    end)
+    it("adds a dropper QuestieDB does not list", function()
+      local d = cat:item(5102).drops
+      assert.same({ npc = 2104, rate = 0.25, from = "counts file" }, d[#d])
+    end)
+    it("keeps the record's dropper order, appending the file's new mobs", function()
+      assert.same({ { npc = 2102 }, { npc = 2103 }, { npc = 2101 }, { npc = 2104, rate = 0.25, from = "counts file" } },
+        cat:item(5102).drops)
+    end)
+    it("replaces a listed mob in place, drops its duplicates and appends new mobs by id", function()
+      local merged = cat:_merge_file_drops({ { npc = 2102 }, { npc = 2101 }, { npc = 2102, rate = 0.1 } },
+        { drops = { { npc = 2104, rate = 0.25 }, { npc = 2102, rate = 0.5 }, { npc = 2103, rate = 0.3 } } }, {})
+      assert.same({ { npc = 2102, rate = 0.5, from = "counts file" }, { npc = 2101 },
+        { npc = 2103, rate = 0.3, from = "counts file" }, { npc = 2104, rate = 0.25, from = "counts file" } }, merged)
+    end)
+    it("leaves out and notes a mob the catalog does not know", function()
+      assert.same({ "counts file: npc 9999 is not in the catalog" }, cat:item(5103).notes)
+    end)
+    it("notes the source on a quest whose item uses a file rate", function()
+      assert.is_true(has_note(cat:quest(1133), "item 5103 drop rates from the counts file (fixture hand check)"))
+    end)
+    it("leaves an item with no entry as QuestieDB has it", function()
+      assert.same({ { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } }, cat:item(5001).drops)
+    end)
+    it("refuses a malformed entry by item id", function()
+      for body, problem in pairs({
+        ['{"items":{"5103":{"drops":[{"npc":1,"rate":0.5}]}}}'] = "item 5103 has no source",
+        ['{"items":{"5103":{"source":"x","drops":[]}}}'] = "item 5103 has no drops",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":0}]}}}'] = "item 5103 drop 1 needs",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":1.5}]}}}'] = "item 5103 drop 1 needs",
+        ['{"items":{"5103":{"source":"x","drops":[{"npc":1,"rate":0.5,"stack":0.5}]}}}'] = "item 5103 drop 1 needs",
+      }) do
+        local path = counts_file(body)
+        local ok, err = pcall(load_with, path)
+        os.remove(path)
+        assert.is_false(ok)
+        assert.matches(problem, err, 1, true)
+      end
+    end)
+    it("still adds a dropper the Forever record lacks, even one the drop table names", function()
+      local path = counts_file('{"items":{"5104":{"source":"x","drops":[{"npc":2102,"rate":0.3}]}}}')
+      local c = load_with(path)
+      os.remove(path)
+      assert.same({ { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.3, from = "counts file" } }, c:item(5104).drops)
+    end)
+    it("loads a file with no items section as before", function()
+      local path = counts_file('{"quests":{}}')
+      local c = load_with(path)
+      os.remove(path)
+      assert.same({}, c.item_rates)
+    end)
+  end)
+
   it("takes a hand-checked count from the counts file, matched by kind and id", function()
     local q = cat:quest(1001)
     assert.are.equal(4, q.objectives[1].count)
@@ -169,6 +228,57 @@ describe("catalog (fixtures)", function()
     assert.are.same({ 2001, 2003 }, o.ids)
     assert.are.equal("npc", o.kind)
     assert.is_nil(cat:quest(1013).objectives[1].credit)
+  end)
+
+  it("says how an objective is done from its QuestieDB icon, nothing for icon 0", function()
+    local o = cat:quest(1019).objectives
+    assert.equal("interact", o[1].how)
+    assert.is_nil(o[2].how)
+    assert.equal("talk", o[3].how)
+    assert.equal("interact", o[4].how)
+    assert.same({ 2101, 2103 }, o[4].ids)
+    assert.is_nil(cat:quest(1001).objectives[1].how)
+  end)
+
+  describe("an objective item the quest's own item makes", function()
+    local fcat
+    before_each(function()
+      fcat = catalog.load(fixture_cfg({ forever_dir = "spec/fixtures/forever/installed" }))
+    end)
+
+    it("is made_by the quest's sourceItemId, with a note", function()
+      local q = fcat:quest(1021)
+      assert.equal(5201, q.objectives[1].made_by)
+      assert.is_true(has_note(q, "item 5202 is made by using item 5201 (Forever client tables)"))
+    end)
+
+    it("is not made_by an item the quest does not provide", function()
+      local q = fcat:quest(1022)
+      assert.is_nil(q.objectives[1].made_by)
+      assert.is_false(has_note(q, "is made by using item"))
+    end)
+
+    it("takes the lowest of the requiredSourceItems that make it", function()
+      local q = fcat:quest(1023)
+      assert.equal(5206, q.objectives[1].made_by)
+      assert.is_true(has_note(q, "item 5205 is made by using item 5206 (Forever client tables)"))
+    end)
+
+    it("is never made_by without the Forever tables", function()
+      assert.is_nil(cat:quest(1021).objectives[1].made_by)
+    end)
+
+    it("gets no no-droppers note: its made_by note says how it is obtained", function()
+      -- 5202's record lists a dropper; take it away to reach the no-droppers case.
+      fcat._items[5202] = { id = 5202, name = "Fixture Snapshot", drops = {}, notes = {} }
+      assert.is_false(has_note(fcat:quest(1021), "has no droppers"))
+    end)
+  end)
+
+  it("notes an icon QuestieDB does not define and leaves how out", function()
+    local q = cat:quest(1020)
+    assert.is_nil(q.objectives[1].how)
+    assert.is_true(has_note(q, "QuestieDB objective 1 has an unknown icon 42"))
   end)
 
   it("keeps a kill-credit objective with no NPC list, as a credit for 0 NPCs", function()
@@ -365,6 +475,42 @@ describe("catalog (fixtures)", function()
     assert.are.same({ { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } }, i.drops)
     assert.are.same({ { npc = 2001 }, { npc = 2002 } }, cat:item(5002).drops)
     assert.is_nil(cat:item(1))
+  end)
+
+  describe("an item's droppers come from its Forever record", function()
+    it("leaves out and notes a drop-table dropper the record does not list", function()
+      local i = cat:item(5104)
+      assert.are.same({ { npc = 2101, rate = 0.5 } }, i.drops)
+      assert.are.same({ "1 Classic drop-table dropper not in the Forever item record was left out" }, i.notes)
+      assert.is_nil(i.sources)
+    end)
+    it("notes several left-out droppers in the plural", function()
+      assert.are.same({ "2 Classic drop-table droppers not in the Forever item record were left out" },
+        cat:item(5107).notes)
+    end)
+    it("keeps the record's order when the item has no drop table", function()
+      local d = cat:item(5102).drops   -- the counts file appends 2104 after these
+      assert.are.same({ { npc = 2102 }, { npc = 2103 }, { npc = 2101 } }, { d[1], d[2], d[3] })
+    end)
+    it("has no droppers for an item picked up from an object, whatever the drop table says", function()
+      local i = cat:item(5105)
+      assert.are.same({}, i.drops)
+      assert.are.same({ "object" }, i.sources)
+      assert.is_nil(require("hwc.world.kills").objective_kills(cat, { kind = "item", ids = { 5105 }, count = 12 }))
+    end)
+    it("copies the item's notes onto a quest that wants it", function()
+      assert.is_true(has_note(cat:quest(1134),
+        "item 5104: 1 Classic drop-table dropper not in the Forever item record was left out"))
+    end)
+    it("notes on a quest that its item has no droppers, with the item's other sources", function()
+      assert.is_true(has_note(cat:quest(1135), "item 5105 has no droppers in the Forever item record (sources: object)"))
+    end)
+    it("keeps a record dropper the table lacks with no rate, in npc order", function()
+      local i = cat:item(5106)
+      assert.are.same({ { npc = 2101 }, { npc = 2103, rate = 0.5 } }, i.drops)
+      assert.are.same({}, i.notes)
+      assert.are.same({ "container", "vendor" }, i.sources)
+    end)
   end)
 
   it("resolves item names to ids (lowest id wins), nil when unknown", function()

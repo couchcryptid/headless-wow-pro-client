@@ -136,7 +136,7 @@ when it is stale. The dev server fills the page from `spec/fixtures/findings/<na
     checked against the engine.
 - **QuestieDB** is GPL-3.0. It is downloaded to `~/.hwc` on your machine and
   never committed. See [World and catalog](#world-and-catalog).
-- **The Forever client tables** (taxi nodes, maps, areas) are Blizzard game data,
+- **The Forever client tables** (taxi nodes, maps, areas, item spells) are Blizzard game data,
   downloaded from wago.tools to `~/.hwc/forever` on your machine, converted to JSON
   and never committed. See [World and catalog](#world-and-catalog).
 - **LibDeflate** is vendored under the zlib licence at `src/hwc/vendor/`.
@@ -415,6 +415,7 @@ the comparison may mislead:
 
 - different QuestieDB tag or build
 - different objective counts file
+- different Forever client tables build, or the same build read whole in one run and without its item-spell tables in the other
 - different guide filters
 - characters only in one run (left out), e.g. a file from an older hwc that played several characters
 - a character's run stopped early in one run but not the other (findings past the stop show as fixed)
@@ -608,7 +609,7 @@ XP and a 40-slot quest log. Quest, NPC and item facts come from a catalog
 counts. The guide lines are never a source.
 
 **Data policy: no third-party data is committed.** QuestieDB lives in
-`~/.hwc`, and so do the Forever client tables (taxi nodes, maps, areas), downloaded
+`~/.hwc`, and so do the Forever client tables (taxi nodes, maps, areas, item spells), downloaded
 from wago.tools. The repo holds only the loaders and the structure-only `catalog/counts.example.json`.
 
 Setup:
@@ -618,12 +619,135 @@ hwc init      # from any folder
 ```
 
 This downloads the latest QuestieDB Forever release into `~/.hwc/questie/<tag>/`,
-makes it the active one. It also downloads the newest Forever client build of five
+makes it the active one. It also downloads the newest Forever client build of eight
 tables from wago.tools, converts them to JSON in `~/.hwc/forever/<build>/` and makes
 that the active build, then runs the health check. `hwc update` refreshes both
 (`--tag TAG` pins QuestieDB, `--build VERSION` pins the client tables). QuestieDB is installed and made
 active first: if the client tables then fail, `hwc update` exits 1 with the new QuestieDB already active and
 the previous tables still in use. `HWC_HOME` moves the store (`~/.hwc/questie`, `~/.hwc/forever`); findings still default to `~/.hwc/findings` unless `--out` is given.
+
+### Shared kills
+
+In game, one kill counts for every quest in the log that wants that mob or
+its drops. hwc does the same (`src/hwc/world/kill_share.lua`):
+
+- When a step pays XP for kills, every other quest in the log moves too, with
+  no extra XP. A kill objective for that mob gains the kills, up to its count.
+  An item objective whose item that mob drops gets the items those kills are
+  worth.
+- Kills turn into items by the rule hwc uses to plan a drop: with no drop rate,
+  3 kills an item; with a rate, the 90% rule on the drops needed (see
+  [Objective counts](#objective-counts)). Kills not yet worth an item are kept,
+  per item and per drop rate and stack, for every quest that wants the item.
+  When a quest's own step comes, it asks for that many fewer kills. Mobs with
+  different rates for one item are not pooled.
+- Objectives of the same quest share with each other too: a kill made for one
+  objective also counts for the quest's other objectives that want that mob.
+- An item two quests want is turned from kills once. A kill drops one stack of
+  loot, so kills go into one count for the item, its items go into the bags
+  once, up to the most any of those quests still lacks, and every quest that
+  wants the item counts them there. Each one that lacked some gets a `shared`
+  entry with the items added.
+
+#### When a kill counts
+
+A kill counts only for the quests in the log when it is made:
+
+- A quest accepted later gets nothing from it, at its accept or after.
+- Nothing is kept toward an item that no quest in the log wants.
+- Kept kills for an item are gone when the last quest that wants the item
+  leaves the log (turned in or abandoned).
+- A quest dropped and accepted again starts over: its kill objectives start
+  from zero. Its item objectives follow the bags, and abandoning a quest leaves
+  the bags alone (as the client does), so items already looted still count.
+- A sticky row's kills are made at its `US` line. A row with a later `US` line
+  stays open through its span and is not performed at its `S` line: in game the
+  row opens there and closes at the `US` line, and the player kills through the
+  span. When the `US` step comes up, it pays only what the quest still lacks,
+  after the kills other steps made in the span were shared with it. A quest
+  accepted inside the span shares those kills, since it is in the log when they
+  are made.
+- A row is paired with its `US` line as WoW-Pro pairs them: same step text,
+  `QO` and `L`, and the same quest when the `US` line has a `QID` (WoW-Pro
+  does not compare quests for a `US` line without one). A row tagged `S!US`, or one with no such `US` line (one
+  for another objective does not count), is performed at its `S` line.
+- An open row is performed early when the player would finish it: when its
+  quest's turn-in comes up, or when the run is past its `US` line and the row
+  is still shown (the `US` step was passed without closing it). A row still
+  open when the run leaves its guide is performed then, if the guide is still
+  loaded; if the game has already moved to another guide it cannot be, and the
+  run records the harness notice `emulation-gap` (`sticky-row-unpaid`, keyed
+  `<gid>:<line>`): the row's objectives were never done, which is hwc's timing,
+  not a guide bug.
+
+What stays unshared:
+
+- Quests never in the log together. A guide that has you accept a quest after
+  its grind still pays for the kills twice, as a player would.
+- Level grinds (`kills.grind_to`): they kill generic mobs.
+- Talk-to objectives: an NPC you talk to is never credited by a kill.
+- Objectives that are not kills (see
+  [What counts as a kill](#what-counts-as-a-kill)).
+
+Two facts behind this are unverified:
+
+- Quest items drop only while their quest is in the log. That is Classic
+  behaviour, not checked in Forever.
+- 3 kills an item, for a drop with no known rate, is the old simulator's
+  guess. QuestieDB's drop tables are Classic-only and hold no Forever item.
+  A one-off hand check of two Forever items (Twilight Charm and Twilight
+  Finger Bone) found one item per 2.2 to 3.3 kills, from kills that include
+  players without the quest. Hand-checked rates can go in the counts file.
+
+The run log shows both sides. Each step's `outcome` has `kills`, the kills it
+paid XP for (`{ npc, count }`, plus `rate`, `stack` and `rate_from` for a drop
+with a known rate), and `shared`, what those kills gave other objectives
+(`{ qid, index, kills, progress }` for a kill objective, `items` instead of
+`progress` for an item objective). Either is absent when empty.
+`shared[].kills` is that step's batch of kills. An off-guide `U` step's entry
+in `offguide` carries the same two fields.
+
+### What counts as a kill
+
+hwc pays kill XP, and shares kills, only for an objective the data says is a
+kill. Three rules decide it:
+
+- **QuestieDB's objective icon** (`how` in `hwc quest <id>`): `slay`, `loot`,
+  `event`, `object`, `talk`, `interact` or `mount`. Only `slay` and `loot` are
+  kills. With no icon, QuestieDB's default holds (slay the creature, loot the
+  item), and hwc's older guess from the NPC's flags still decides whether a
+  creature is someone you talk to instead.
+- **Who drops an item** comes from QuestieDB's Forever item record. Its Classic
+  drop table only gives the rates for those droppers; a mob the table names but
+  the record does not is left out, with a note on the item that `hwc quest <id>`
+  shows in the notes of each quest that wants it. Other ways the record gives
+  to get the item show as `sources` (`object`, `vendor`, `container`), and an
+  item with no droppers needs no kills; that quest's notes say so, with those
+  sources.
+- **An item the quest's own item makes** (`made_by`) needs no kill: you use the
+  item the quest gave you, as with The Super Snapper FX. This comes from the
+  Forever client tables ItemXItemEffect, ItemEffect and SpellEffect, which
+  `hwc update` fetches.
+
+An install made before the item-spell tables needs `hwc update` once. Until
+then every other rule works, no item is known to be made, and the catalog's
+`sources.forever` (in `hwc quest <id>` and the findings header) carries
+`note: "item-spell tables missing: run hwc update"`.
+
+Known limits:
+
+- Inside a sticky row's span the character has none of that row's kill XP
+  yet: the row's kills are made at its `US` line. A level check (an `L` step
+  or `LVL` tag) or a level-gated accept inside the span reads low by up to that
+  XP, and a level grind there is longer than a real player's.
+- An `interact` or `event` objective pays no kill XP, even where you have to
+  kill the target first. hwc under-counts XP there.
+- Drop rates come from QuestieDB's Classic drop table and are unverified for
+  Forever, unless the counts file gives one.
+- An `L` tag on a step with no quest pays drop kills for its item when no quest
+  in the log wants the item, or when at least one quest in the log wants it as
+  a kill drop (by the rules above). It pays none when every quest in the log
+  that wants the item gets it some other way.
 
 ### Reputation
 
@@ -713,6 +837,28 @@ this order:
 
 `hwc quest <id>` shows where each count came from (`count_from`) and why in
 `notes`. The counts file is optional and not committed.
+
+The counts file can also hold hand-checked drop rates, in an `items` section
+beside `quests` (format: `catalog/counts.example.json`). Each item entry names
+how it was checked (`source`) and lists `drops`, one per mob:
+
+- `npc`: the mob's id.
+- `rate`: the chance of a drop per kill, above 0 and at most 1.
+- `stack`: the average number of items a drop gives, at least 1 (default 1).
+
+A file entry replaces QuestieDB's rate for that item and mob, and adds the mob
+as a dropper when QuestieDB does not list it; other droppers keep QuestieDB's
+figures. A malformed entry stops the load with an error naming the item. A mob
+the catalog does not know is left out and noted. A quest whose item rates came
+from the file says so in its `notes`, and a step's `kills` entries in the run
+log carry `rate_from: "counts file"`.
+
+With a rate, the kills for `n` items are the 90% rule applied to the drops
+needed: the fewest kills that give `ceil(n / stack)` drops 9 times in 10. With
+no rate it stays 3 kills an item, whatever the stack. When choosing which mob
+to kill for an item, an ordinary mob still comes before an elite, then the
+highest `rate * stack`. Progressive loot
+(a drop rate that rises with quest progress) is not modelled.
 
 Every source is optional. A missing source is recorded in `sources` with
 `present: false`, never treated as an error; a partial QuestieDB copy is recorded as `present: "partial"` with the missing files listed. The catalog is loaded into

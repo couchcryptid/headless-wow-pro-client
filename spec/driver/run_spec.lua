@@ -2,6 +2,7 @@
 -- signals it records, when it right-clicks and when it stops.
 local fx = dofile("spec/helpers/driver_fixtures.lua")
 local run = require("hwc.driver.run")
+local actions = require("hwc.driver.actions")
 
 local function drive(guides, script, opts, world)
   world = world or fx.fake_world()
@@ -11,6 +12,23 @@ local function drive(guides, script, opts, world)
   local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
     errors = {}, missing_order = {}, addon = { path = "/x" } }, opts)
   return log, E
+end
+
+-- The driver over a real World on the fixture catalog, performing with the real
+-- actions.perform; the scripted engine's settle still applies `script`.
+local function drive_real(guides, script, extra)
+  local _, _, w = fx.setup()
+  local E = fx.scripted_engine(guides, script, "G1", w)
+  local opts = {
+    perform = function(c, s)
+      E.pending = { gid = E.cur_gid, index = s.index }
+      return actions.perform(c, s)
+    end,
+  }
+  for k, v in pairs(extra or {}) do opts[k] = v end
+  local log = run.drive({ engine = E, world = w, cfg = { race = "Dwarf", class = "WARRIOR" },
+    errors = {}, missing_order = {}, addon = { path = "/x" } }, opts)
+  return log, E, w
 end
 
 local function signals(log, name)
@@ -660,15 +678,16 @@ describe("driver.run", function()
 
     it("performs the hidden U step off-guide and turns in", function()
       local w = item_world(SCROLL)
+      local kills = { { npc = 1, count = 2 } }
       local steps = {
         { action = "l", name = "Q", qids = { 1016 }, tags = { lootitem = { [12220] = 5 } } },
-        hidden_use(5455),
+        hidden_use(5455, { outcome = { kind = "acted", kills = kills } }),
         { action = "T", name = "Q", qids = { 1016 } },
       }
       local log, E = drive_items(steps, { G1 = { { complete = { 1 } }, nil, { complete = { 3 } },
         { complete = { 4 }, done = true } } }, w)
       assert.same({ { gid = "G1", file = "g1.lua", line = 102, qid = 1016, action = "U", for_line = 103,
-        events = { "BAG_UPDATE" }, levels = 0 } }, log.offguide)
+        events = { "BAG_UPDATE" }, levels = 0, kills = kills } }, log.offguide)
       assert.same({ "G1:1", "G1:3", "G1:2", "G1:3", "G1:4" }, E.acted)
       assert.is_true(w.log.history[1016])
       local t = log.steps[2]
@@ -2083,5 +2102,301 @@ describe("driver.run: emulation-gap for BUFF steps", function()
       outcome = { kind = "refused", reason = "race", qid = 7 } })
     assert.equal(1, #signals(log, "accept-refused"))
     assert.same({}, signals(log, "emulation-gap"))
+  end)
+end)
+
+-- The owner's rule (2026-12-03): a kill counts only for quests in the log when it is made.
+-- A sticky row with a later US line is worked through its span, so its kills are made at
+-- the US line, where the game's row closes (WoWPro_Broker.lua:1831-1866), not at its S line.
+describe("driver.run: sticky rows and shared kills (40_44_Riverglades 180-196)", function()
+  local S, US = { sticky = true }, { unsticky = true }
+
+  local function by_index(log, i)
+    for _, s in ipairs(log.steps) do if s.index == i then return s end end
+  end
+  local function total_kills(log)
+    local n = 0
+    for _, s in ipairs(log.steps) do
+      for _, k in ipairs(s.outcome.kills or {}) do n = n + k.count end
+    end
+    return n
+  end
+  local function sticky_snaps(log)
+    local out = {}
+    for _, s in ipairs(log.steps) do if s.sticky then out[#out + 1] = s.index end end
+    return out
+  end
+
+  -- Sunnyglade's shape: Saving (92101) and Trinkets (92102) open at 3-4, Biting (92103) is
+  -- taken at 5 and opens at 6; the US lines close Biting, Trinkets, Saving in that order.
+  -- 7 Biting US: 20 bones at 3 kills a bone = 60 Shadowmancers (2102). In the log they also
+  --   give Saving its 8 Shadowmancers and Trinkets 60 / 3 = 20 charms.
+  -- 8 Trinkets US: 25 - 20 = 5 charms short = 15 Shadowmancers; nobody has room for them.
+  -- 9 Saving US: 8 Raiders and 8 Neophytes still short = 16; nobody has room for them.
+  -- 60 + 15 + 16 = 91 kills.
+  it("makes a sticky row's kills at its US line, counting what the quest already has: 91 kills", function()
+    local log = drive_real(one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 2 },
+      { action = "C", name = "Trinkets", qids = { 92102 }, sticky = true, tags = S, after = 2 },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Biting", qids = { 92103 }, sticky = true, tags = S, after = 5 },
+      { action = "C", name = "Biting", qids = { 92103 }, tags = US },
+      { action = "C", name = "Trinkets", qids = { 92102 }, tags = US },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+    }), { G1 = { { complete = { 1 } }, { complete = { 2 } }, nil, nil, { complete = { 5 } }, nil,
+      { complete = { 6, 7 } }, { complete = { 4, 8 } }, { complete = { 3, 9 } } } })
+    local order = {}
+    for i, s in ipairs(log.steps) do order[i] = s.index end
+    assert.same({ 1, 2, 5, 7, 8, 9, 10 }, order)
+    assert.same({}, sticky_snaps(log))
+    assert.is_nil(by_index(log, 5).outcome.shared)
+    assert.same({ { npc = 2102, count = 60 } }, by_index(log, 7).outcome.kills)
+    assert.same({ { qid = 92101, index = 2, kills = 60, progress = 8 },
+      { qid = 92102, index = 1, kills = 60, items = 20 } }, by_index(log, 7).outcome.shared)
+    assert.same({ { npc = 2102, count = 15 } }, by_index(log, 8).outcome.kills)
+    assert.is_nil(by_index(log, 8).outcome.shared)
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2103, count = 8 } }, by_index(log, 9).outcome.kills)
+    assert.is_nil(by_index(log, 9).outcome.shared)
+    assert.equal(91, total_kills(log))
+    assert.same({}, signals(log, "did-not-advance"))
+  end)
+
+  -- Trinkets' row opens before Biting is taken, so Biting gets nothing at its accept; the
+  -- row's 75 Shadowmancers are made at its US line, with Biting in the log: 75 / 3 = 25
+  -- bones, 20 of them room.
+  it("gives a quest taken inside the span nothing at its accept, then shares the kills made after", function()
+    local log = drive_real(one_guide({
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Trinkets", qids = { 92102 }, sticky = true, tags = S, after = 1 },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Trinkets", qids = { 92102 }, tags = US },
+      { action = "C", name = "Biting", qids = { 92103 } },
+    }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = { 2, 4 } }, { complete = { 5 } } } })
+    local accept = by_index(log, 3).outcome
+    assert.is_nil(accept.shared)
+    assert.same({ "QUEST_ACCEPTED", "QUEST_LOG_UPDATE" }, accept.events)
+    assert.same({ { npc = 2102, count = 75 } }, by_index(log, 4).outcome.kills)
+    assert.same({ { qid = 92103, index = 1, kills = 75, items = 20 } }, by_index(log, 4).outcome.shared)
+    assert.is_nil(by_index(log, 5).outcome.kills)
+  end)
+
+  -- Trinkets' own C step inside Saving's span kills 75 Shadowmancers: Saving's 8 come from
+  -- them, so its US line pays only the 8 Raiders and 8 Neophytes.
+  it("pays at the US line only what kills made inside the span left short", function()
+    local log = drive_real(one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+      { action = "A", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Trinkets", qids = { 92102 } },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+    }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = { 4 } }, { complete = { 2, 5 } } } })
+    assert.same({ { qid = 92101, index = 2, kills = 75, progress = 8 } }, by_index(log, 4).outcome.shared)
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2103, count = 8 } }, by_index(log, 5).outcome.kills)
+  end)
+
+  it("performs a sticky row with no US line, and an S!US row, at the S line as before", function()
+    local log = drive_real(one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "A", name = "Biting", qids = { 92103 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 2 },
+      { action = "C", name = "Biting", qids = { 92103 }, sticky = true, tags = { sticky = true, unsticky = true }, after = 2 },
+      { action = "R", name = "walk" },
+      { action = "C", name = "Biting", qids = { 92103 }, tags = US },
+    }), { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3 } }, { complete = { 4, 6 } },
+      { complete = { 5 } } } })
+    assert.same({ 3, 4 }, sticky_snaps(log))
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2102, count = 8 }, { npc = 2103, count = 8 } },
+      by_index(log, 3).outcome.kills)
+    -- Saving's 24 kills gave Biting 8 bones (3 a bone, per mob's batch), so its row pays 12 more.
+    assert.same({ { npc = 2102, count = 36 } }, by_index(log, 4).outcome.kills)
+  end)
+
+  it("performs an open row first when its quest's turn-in comes up inside the span", function()
+    local log = drive_real(one_guide({
+      { action = "A", name = "Saving", qids = { 92101 } },
+      { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+      { action = "R", name = "walk" },
+      { action = "T", name = "Saving", qids = { 92101 } },
+      { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+    }), { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3 } }, { complete = { 4, 5 } } } })
+    local order = {}
+    for i, s in ipairs(log.steps) do order[i] = s.index end
+    assert.same({ 1, 3, 2, 4, 6 }, order)
+    assert.same({ 2 }, sticky_snaps(log))
+    assert.same({ { npc = 2101, count = 8 }, { npc = 2102, count = 8 }, { npc = 2103, count = 8 } },
+      by_index(log, 2).outcome.kills)
+    assert.equal("acted", by_index(log, 4).outcome.kind)
+    assert.same({}, signals(log, "did-not-advance"))
+  end)
+
+  it("defers a questless sticky row to the US step with its action and name and no quest", function()
+    local log = drive_real(one_guide({
+      { action = "K", name = "Boss", sticky = true, tags = { sticky = true, lootitem = "5101 2" } },
+      { action = "R", name = "walk" },
+      { action = "K", name = "Boss", tags = { unsticky = true, lootitem = "5101 2" } },
+    }), { G1 = { nil, { complete = { 2 } }, { complete = { 1, 3 } } } })
+    assert.same({}, sticky_snaps(log))
+    assert.same({ { npc = 2102, count = 6 } }, by_index(log, 3).outcome.kills)
+  end)
+
+  it("performs a questless sticky row at its S line when no US step has its name and no quest", function()
+    local log = drive_real(one_guide({
+      { action = "K", name = "Boss", sticky = true, tags = { sticky = true, lootitem = "5101 2" } },
+      { action = "K", name = "Other", tags = { unsticky = true, lootitem = "5101 2" } },
+      { action = "K", name = "Boss", qids = { 92101 }, tags = { unsticky = true } },
+      { action = "R", name = "walk" },
+    }), { G1 = { { complete = { 1 } }, { complete = { 2, 3 } }, nil, { complete = { 4 } } } })
+    assert.same({ 1 }, sticky_snaps(log))
+    assert.same({ { npc = 2102, count = 6 } }, by_index(log, 1).outcome.kills)
+  end)
+
+  -- WoW-Pro pairs a US step with a sticky row only when QID, step text, QO and L all agree
+  -- (StickyPairMatches, WoWPro_Broker.lua:979-1004). A row with no such US step is played
+  -- at its S line, so its objective is never left unpaid (25_30_Alliance.lua:37 -> :41).
+  describe("pairing a sticky row with its US step as WoW-Pro does", function()
+    -- 1 A Saving; 2 the row; 3 walk; 4 the US candidate; 5 D. The US step completes itself,
+    -- and the row too when `closes` (the engine closes the row its US step pairs with).
+    local function span(row_tags, us, row_extra, closes)
+      local row = { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = row_tags, after = 1 }
+      for k, v in pairs(row_extra or {}) do row[k] = v end
+      return drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        row,
+        { action = "R", name = "walk" },
+        us,
+      }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = closes and { 2, 4 } or { 4 } } } })
+    end
+
+    it("plays a row at its S line when the only US step is for another QO", function()
+      local log, _, w = span({ sticky = true, questtext = "1" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, questtext = "3" } })
+      assert.same({ 2 }, sticky_snaps(log))
+      assert.equal(8, w.log:have(92101, 1))
+      assert.same({ { npc = 2101, count = 8 } }, by_index(log, 2).outcome.kills)
+    end)
+
+    it("plays a row at its S line when the only US step differs in its L tag", function()
+      local log = span({ sticky = true, lootitem = "5101 2" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, lootitem = "5101 3" } })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("plays a row at its S line when the only US step differs in its step text", function()
+      local log = span(S, { action = "C", name = "Saving Sunnyglade", qids = { 92101 }, tags = US })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("plays an ACTIVE-only row (no QID) at its S line when the US step has a QID", function()
+      local log = span(S, { action = "C", name = "Saving", qids = { 92101 }, tags = US }, { qid = false })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("defers a row whose US step has the same QID, text, QO and L", function()
+      local log = span({ sticky = true, questtext = "1", lootitem = "5101 2" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, questtext = "1", lootitem = "5101 2" } },
+        nil, true)
+      assert.same({}, sticky_snaps(log))
+    end)
+
+    -- FindPairedStickyStep (WoWPro_Broker.lua:1006-1019) gives a US step the first sticky row
+    -- that matches it, so a second identical row has no US step of its own.
+    it("pairs a US step with the first matching row only; the second is played at its S line", function()
+      local log = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+      }), { G1 = { { complete = { 1 } }, { complete = { 3 } }, nil, { complete = { 4 } }, { complete = { 2, 5 } } } })
+      assert.same({ 3 }, sticky_snaps(log))
+    end)
+  end)
+
+  -- A deferred row's work is never dropped: its US step may be passed without paying it, or
+  -- the guide may be left before its US line.
+  describe("a deferred row whose US step does not pay it", function()
+    it("is played once the current step is past its US step", function()
+      -- The walk's settle also completes the US step (4), as if the engine skipped it.
+      local log, _, w = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        { action = "R", name = "walk on" },
+      }), { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3, 4 } }, nil, { complete = { 5 } } } })
+      local order = {}
+      for i, s in ipairs(log.steps) do order[i] = s.index end
+      assert.same({ 1, 3, 2, 5, 6 }, order)
+      assert.same({ 2 }, sticky_snaps(log))
+      assert.equal(8, w.log:have(92101, 1))
+    end)
+
+    local function two_guides()
+      return {
+        G1 = { startlevel = 1, file = "g1.lua", steps = {
+          { action = "A", name = "Saving", qids = { 92101 } },
+          { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+          { action = "R", name = "walk" },
+          { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        } },
+        G2 = { startlevel = 1, file = "g2.lua", steps = {
+          { action = "T", name = "Saving", qids = { 92101 } }, { action = "D", name = "Done" },
+        } },
+      }
+    end
+
+    it("is played before the run leaves its guide, so the next guide's turn-in passes", function()
+      -- The walk ends G1 (done, no switch): the run clicks the next listed guide.
+      local log = drive_real(two_guides(),
+        { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3 }, done = true } },
+          G2 = { { complete = { 1 } }, { complete = { 2 } } } },
+        { order = { "G1", "G2" }, included = { G1 = true, G2 = true } })
+      assert.same({ "G1", "G2" }, log.guides)
+      local row
+      for _, s in ipairs(log.steps) do if s.gid == "G1" and s.index == 2 then row = s end end
+      assert.is_true(row.sticky)
+      local turnin
+      for _, s in ipairs(log.steps) do if s.gid == "G2" and s.index == 1 then turnin = s end end
+      assert.equal("acted", turnin.outcome.kind)
+      assert.same({}, signals(log, "emulation-gap"))
+    end)
+
+    -- WoW-Pro clears a loot-backed C row's completion once its loot leaves the bags
+    -- (WoWPro_Broker.lua:1987-1993), as at the turn-in: the row was still paid at its US step.
+    it("counts a row as paid once its US step closed it, even if the engine clears it later", function()
+      local log = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        { action = "T", name = "Saving", qids = { 92101 } },
+        { action = "R", name = "walk on" },
+      }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = { 2, 4 } },
+        { complete = { 5 }, uncomplete = { 2 } }, { complete = { 6 } } } })
+      assert.same({}, sticky_snaps(log))
+      assert.same({}, signals(log, "emulation-gap"))
+    end)
+
+    it("is a sticky-row-unpaid notice when the engine has already left its guide", function()
+      -- The walk's settle loads G2 itself: G1's row can no longer be played.
+      local log = drive_real(two_guides(),
+        { G1 = { { complete = { 1 } }, nil, { complete = { 3 }, switch = "G2" } },
+          G2 = { { complete = { 1 } }, { complete = { 2 } } } })
+      assert.same({}, sticky_snaps(log))
+      local g = signals(log, "emulation-gap")
+      assert.equal(1, #g)
+      assert.same({ "sticky-row-unpaid", "G1", 102, 92101, "G1:102" },
+        { g[1].reason, g[1].gid, g[1].line, g[1].qid, g[1].key })
+    end)
+  end)
+
+  it("copies an outcome's kills and shared into the step snapshot", function()
+    local k, sh = { { npc = 1, count = 2 } }, { { qid = 9, index = 1, kills = 2, progress = 2 } }
+    local log = drive(one_guide({ { action = "C", name = "x", qids = { 183 },
+      outcome = { kind = "acted", kills = k, shared = sh } } }), { G1 = completes(1) })
+    assert.same(k, log.steps[1].outcome.kills)
+    assert.same(sh, log.steps[1].outcome.shared)
   end)
 end)

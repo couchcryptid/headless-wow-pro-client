@@ -14,10 +14,38 @@ local function col(t, name)
 end
 
 describe("forever.convert", function()
-  it("lists the five tables in order", function()
+  it("lists the eight tables in order", function()
     local names = {}
     for _, t in ipairs(convert.TABLES) do names[#names + 1] = t.name end
-    assert.same({ "TaxiNodes", "UiMap", "UiMapAssignment", "AreaTable", "WMOAreaTable" }, names)
+    assert.same({ "TaxiNodes", "UiMap", "UiMapAssignment", "AreaTable", "WMOAreaTable",
+      "ItemXItemEffect", "ItemEffect", "SpellEffect" }, names)
+  end)
+
+  it("keeps the item-spell tables' read columns", function()
+    assert.same({ "ItemEffectID", "ItemID" }, convert.table("ItemXItemEffect", fixture("ItemXItemEffect")).columns)
+    assert.same({ "ID", "SpellID" }, convert.table("ItemEffect", fixture("ItemEffect")).columns)
+    local t = convert.table("SpellEffect", fixture("SpellEffect"))
+    assert.same({ "SpellID", "Effect", "EffectItemType" }, t.columns)
+  end)
+
+  -- Effect 24 is "create item"; the fixture also has an aura row, a create row with no
+  -- item and a non-create row naming an item, all dropped.
+  it("keeps only SpellEffect rows that create an item", function()
+    local t = convert.table("SpellEffect", fixture("SpellEffect"))
+    assert.same({ { 9001, 24, 5202 }, { 9004, 24, 5205 } }, t.rows)
+  end)
+
+  -- The filter reads the raw cells, so a row it drops is never typed. A kept create-item
+  -- row with no item cannot be typed: that still fails the conversion.
+  it("converts a dropped SpellEffect row with an empty item", function()
+    local t = convert.table("SpellEffect", "SpellID,Effect,EffectItemType\n9001,24,5202\n9002,6,\n")
+    assert.same({ { 9001, 24, 5202 } }, t.rows)
+  end)
+
+  it("errors on a create-item SpellEffect row with an empty item", function()
+    local ok, err = pcall(convert.table, "SpellEffect", "SpellID,Effect,EffectItemType\n9002,24,\n")
+    assert.is_false(ok)
+    assert.matches("SpellEffect: row 1: EffectItemType is not a number", err, 1, true)
   end)
 
   it("keeps only the kept TaxiNodes columns, numeric except the name", function()

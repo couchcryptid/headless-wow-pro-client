@@ -94,6 +94,20 @@ describe("report.build", function()
     assert.is_nil(doc.header.assumptions)
   end)
 
+  it("lists the kill rules' limits as static gaps", function()
+    local want = {
+      "a talk-to NPC objective QuestieDB gives no icon may still be credited as a kill",
+      "an objective QuestieDB marks interact or event pays no kill XP, even when the player must kill the target first",
+      "drop rates come from QuestieDB's Classic drop table, unverified for Forever, unless the counts file gives one",
+    }
+    for _, w in ipairs(want) do
+      local found = false
+      for _, g in ipairs(report.GAPS) do found = found or g == w end
+      assert.is_true(found, w)
+    end
+    for _, g in ipairs(report.GAPS) do assert.not_equal("talk-to NPC objectives may be credited as kills", g) end
+  end)
+
   it("lists quest-reward-only reputation as a static gap", function()
     local found = false
     for _, g in ipairs(report.GAPS) do

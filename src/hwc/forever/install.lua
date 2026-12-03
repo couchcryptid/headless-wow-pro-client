@@ -40,7 +40,8 @@ function M.verify(dir)
     local text = read_file(path)
     if not text then return nil, "hwc: forever: " .. path .. " is missing" end
     local value = dkjson.decode(text)
-    if type(value) ~= "table" or type(value.rows) ~= "table" then
+    -- The same test db.open applies, so a dir verify passes is one db.open reads.
+    if type(value) ~= "table" or type(value.rows) ~= "table" or type(value.columns) ~= "table" then
       return nil, "hwc: forever: " .. path .. " is not valid table JSON"
     end
   end
@@ -67,6 +68,9 @@ local stage_name = store.stage_name
 local function fill_stage(build, stage, deps, mode)
   home.mkdirs(stage)
   local tables = {}
+  -- Every table is required here, the three item-spell ones too: a schema change in one
+  -- fails the install and leaves the previous build active. They are optional only when
+  -- reading (db.open), for a build installed before they were added.
   for _, spec in ipairs(convert.TABLES) do
     local csv_path = stage .. "/" .. spec.name .. ".csv"
     local url = table_url(spec.name, build)

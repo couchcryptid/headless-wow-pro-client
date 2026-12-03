@@ -5,4 +5,8 @@
   "1018": {"source": "fixture hand check", "objectives": [{"kind": "npc", "id": 2003, "count": 4}]},
   "1014": {"source": "fixture: removed in Forever", "objectives": [{"kind": "item", "id": 5002, "count": 0}]},
   "1016": {"source": "fixture: removed in Forever", "objectives": [{"kind": "item", "id": 5002, "count": 0}, {"kind": "item", "id": 5020, "count": 0}, {"kind": "item", "id": 9998, "count": 0}]}
+},
+"items": {
+  "5103": {"source": "fixture hand check", "drops": [{"npc": 2102, "rate": 0.5, "stack": 2}, {"npc": 9999, "rate": 0.1}]},
+  "5102": {"source": "fixture hand check", "drops": [{"npc": 2104, "rate": 0.25}]}
 }}

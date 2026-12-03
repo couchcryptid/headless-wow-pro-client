@@ -91,13 +91,32 @@ function Catalog.counts_entry_problem(entry)
   return nil
 end
 
+-- The problem with one counts-file item entry, or nil when it is valid. A stack below 1
+-- would make kills.cost divide a drop into less than one item.
+function Catalog.counts_item_problem(entry)
+  if type(entry) ~= "table" then return "is not an object" end
+  if type(entry.source) ~= "string" or entry.source == "" then return "has no source" end
+  if type(entry.drops) ~= "table" or #entry.drops == 0 then return "has no drops" end
+  for i, d in ipairs(entry.drops) do
+    local ok = type(d) == "table" and type(d.npc) == "number"
+      and type(d.rate) == "number" and d.rate > 0 and d.rate <= 1
+      and (d.stack == nil or (type(d.stack) == "number" and d.stack >= 1))
+    if not ok then
+      return "drop " .. i .. " needs a numeric npc, a rate above 0 and at most 1, and a stack of at least 1 when given"
+    end
+  end
+  return nil
+end
+
 -- Hand-checked objective counts (QuestieDB has none): { quests = { ["<id>"] = {
 -- source = "how it was checked", objectives = { { kind, id, count }, ... } } } }.
 -- A count of 0 marks a QuestieDB objective Forever removed; build_quest drops it.
+-- Also { items = { ["<id>"] = { source, drops = { { npc, rate, stack? }, ... } } } }:
+-- drop rates and stack sizes per mob, merged into Catalog:item. Returns quests, items.
 local function load_counts(self, path)
   local ok = path ~= nil and lfs.attributes(path, "mode") == "file"
   self.sources.counts = { path = path, present = ok }
-  if not ok then return {} end
+  if not ok then return {}, {} end
   self.sources.counts.sha256 = file_sha256(path)
   local f, err = io.open(path, "rb")
   if not f then error("hwc: catalog: cannot read " .. path .. ": " .. tostring(err), 0) end
@@ -110,7 +129,12 @@ local function load_counts(self, path)
     local problem = Catalog.counts_entry_problem(entry)
     if problem then error("hwc: catalog: " .. path .. ": quest " .. tostring(id) .. " " .. problem, 0) end
   end
-  return quests
+  local items = obj.items or {}
+  for id, entry in pairs(items) do
+    local problem = Catalog.counts_item_problem(entry)
+    if problem then error("hwc: catalog: " .. path .. ": item " .. tostring(id) .. " " .. problem, 0) end
+  end
+  return quests, items
 end
 
 function Catalog.load(cfg)
@@ -129,7 +153,7 @@ function Catalog.load(cfg)
   else
     self.sources.questie = { path = c.questie_dir, present = false, reason = reason }
   end
-  self.counts = load_counts(self, c.counts)
+  self.counts, self.item_rates = load_counts(self, c.counts)
 
   -- c.forever_db (a ready DB, used by specs) bypasses opening forever_dir.
   local db, freason = c.forever_db, nil
@@ -137,6 +161,11 @@ function Catalog.load(cfg)
   if db then
     self.forever = db
     self.sources.forever = { path = db.dir or c.forever_dir, present = true, build = db.build }
+    -- A build installed before the item-spell tables: everything else works, but no
+    -- objective item is known to be made by the quest's own item.
+    if db.missing and #db.missing > 0 then
+      self.sources.forever.note = "item-spell tables missing: run hwc update"
+    end
   else
     self.sources.forever = { path = c.forever_dir, present = false, reason = freason }
   end
@@ -213,13 +242,28 @@ local function name_of(self, kind, id)
   return rec and rec.name
 end
 
+-- How an objective is done, from the icon QuestieDB gives it (QuestieDB/src/corrections/
+-- enum/icons.lua). 0 or none means QuestieDB's default for the group (slay a creature,
+-- loot an item), so it gives no `how`. kills.objective_kills pays no kills for the
+-- ones that are not slay or loot (5561 Kodo Roundup: kodos tamed, icon 17).
+local OBJECTIVE_HOW = { [1] = "slay", [2] = "loot", [3] = "event", [4] = "object", [5] = "talk",
+  [17] = "interact", [19] = "mount" }
+
 -- QuestieDB objective groups by index: 1 creature, 2 object, 3 item,
--- 4 reputation, 5 kill credit, 6 spell.
+-- 4 reputation, 5 kill credit, 6 spell. Also returns { index, icon } for each icon
+-- OBJECTIVE_HOW does not know.
 local function questie_objectives(self, ob)
-  local out = {}
+  local out, unknown = {}, {}
+  local function add(o, icon)
+    out[#out + 1] = o
+    if icon ~= nil and icon ~= 0 then
+      o.how = OBJECTIVE_HOW[icon]
+      if not o.how then unknown[#unknown + 1] = { index = #out, icon = icon } end
+    end
+  end
   local function simple(group, kind)
     for _, e in ipairs(ob[group] or {}) do
-      out[#out + 1] = { kind = kind, ids = { e[1] }, count = 1, count_assumed = true, text = e[2] or name_of(self, kind, e[1]) }
+      add({ kind = kind, ids = { e[1] }, count = 1, count_assumed = true, text = e[2] or name_of(self, kind, e[1]) }, e[3])
     end
   end
   simple(1, "npc")
@@ -232,20 +276,20 @@ local function questie_objectives(self, ob)
   -- credit NPC's name, which reads like one named NPC (94489: 7 druids healed).
   for _, e in ipairs(ob[5] or {}) do
     local ids = copy_array(e[1])
-    out[#out + 1] = { kind = "npc", ids = ids, count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]),
-      credit = { npc = e[2], npcs = #ids } }
+    add({ kind = "npc", ids = ids, count = 1, count_assumed = true, text = e[3] or name_of(self, "npc", e[2]),
+      credit = { npc = e[2], npcs = #ids } }, e[4])
   end
   for _, e in ipairs(ob[6] or {}) do
     out[#out + 1] = { kind = "other", ids = {}, count = 1, count_assumed = true, text = e[2] or ("Spell " .. tostring(e[1])) }
   end
-  return out
+  return out, unknown
 end
 
 local function objectives_for(self, qrec)
   if qrec and type(qrec.objectives) == "table" then
     return questie_objectives(self, qrec.objectives)
   end
-  return {}
+  return {}, {}
 end
 
 -- ---------- quests ----------
@@ -364,6 +408,30 @@ local function unique_npc(self, npc_id)
   return n >= 1 and n <= 2
 end
 
+-- An objective item made by using an item the quest itself provides (sourceItemId or
+-- requiredSourceItems) is no drop, whatever mob its QuestieDB record lists (2944 The Super
+-- Snapper FX: the camera's spell makes 9330, yet Gammerita is listed). Another maker, such
+-- as a tradeskill recipe, says nothing about how the quest's holder gets it. Sets the
+-- objective's made_by to the first such maker, in id order.
+local function mark_made_items(self, quest, q, note)
+  local provided = {}
+  if quest.source_item then provided[quest.source_item] = true end
+  for _, item in ipairs(type(q.requiredSourceItems) == "table" and q.requiredSourceItems or {}) do
+    provided[item] = true
+  end
+  for _, o in ipairs(quest.objectives) do
+    if o.kind == "item" and o.ids and o.ids[1] then
+      for _, maker in ipairs(self.forever:created_by(o.ids[1])) do
+        if provided[maker] then
+          o.made_by = maker
+          note("item " .. o.ids[1] .. " is made by using item " .. maker .. " (Forever client tables)")
+          break
+        end
+      end
+    end
+  end
+end
+
 local function build_quest(self, id)
   local src = self.questie
   local q = src and src:quest(id)
@@ -394,7 +462,11 @@ local function build_quest(self, id)
   quest.pre_single = sorted_values(q.preQuestSingle)
   quest.pre_group = sorted_values(q.preQuestGroup)
   quest.next_in_chain = nz(q.nextQuestInChain)
-  quest.objectives = objectives_for(self, q)
+  local unknown_icons
+  quest.objectives, unknown_icons = objectives_for(self, q)
+  for _, u in ipairs(unknown_icons) do
+    note("QuestieDB objective " .. u.index .. " has an unknown icon " .. tostring(u.icon))
+  end
   quest.starter, quest.starter_kind = starter_of(q.startedBy)
   quest.ender, quest.ender_kind = starter_of(q.finishedBy)
   -- QuestieDB sourceItemId: "item provided by quest starter" (the client puts it in the bags on accept).
@@ -472,6 +544,32 @@ local function build_quest(self, id)
       if not o.removed then kept[#kept + 1] = o end
     end
     quest.objectives = kept
+  end
+
+  if self.forever then mark_made_items(self, quest, q, note) end
+
+  -- Say so when an item objective's drop rates come from the counts file. The item's own
+  -- notes (left-out droppers), and an item with no dropper (it costs no kills), show on
+  -- the quest too, where `hwc quest <id>` prints them. A made_by item's note already says
+  -- how it is obtained.
+  local seen = {}
+  for _, n in ipairs(notes) do seen[n] = true end
+  local function note_once(s)
+    if not seen[s] then seen[s] = true; note(s) end
+  end
+  for _, o in ipairs(quest.objectives) do
+    local item_id = o.kind == "item" and o.ids and o.ids[1]
+    local rated = item_id and self.item_rates[tostring(item_id)]
+    if rated then note("item " .. item_id .. " drop rates from the counts file (" .. rated.source .. ")") end
+    local it = item_id and self:item(item_id)
+    if it then
+      for _, n in ipairs(it.notes or {}) do note_once("item " .. item_id .. ": " .. n) end
+      if #(it.drops or {}) == 0 and not o.made_by then
+        local s = "item " .. item_id .. " has no droppers in the Forever item record"
+        if it.sources then s = s .. " (sources: " .. table.concat(it.sources, ", ") .. ")" end
+        note_once(s)
+      end
+    end
   end
 
   -- A quest with a count nobody checked cannot be called verified: one assumed, or
@@ -618,6 +716,91 @@ function Catalog:npc(id)
   return self._npcs[id] or nil
 end
 
+-- The counts file's drops win over QuestieDB's for the same mob and add the ones it lacks.
+-- The droppers keep their order (item_kills takes the first of equal droppers): a filed
+-- mob replaces its first entry in place and its later duplicates go; mobs the list lacks
+-- are appended in npc order. A mob with no Catalog:npc is left out (hwc needs its level)
+-- and noted.
+function Catalog:_merge_file_drops(drops, filed, notes)
+  local filed_by = {}
+  for _, d in ipairs(filed.drops) do
+    if self:npc(d.npc) then
+      filed_by[d.npc] = { npc = d.npc, rate = d.rate, stack = d.stack, from = "counts file" }
+    else
+      notes[#notes + 1] = "counts file: npc " .. d.npc .. " is not in the catalog"
+    end
+  end
+  local merged, placed = {}, {}
+  for _, d in ipairs(drops) do
+    local f = filed_by[d.npc]
+    if not f then
+      merged[#merged + 1] = d
+    elseif not placed[d.npc] then
+      merged[#merged + 1] = f
+      placed[d.npc] = true
+    end
+  end
+  local added = {}
+  for npc in pairs(filed_by) do
+    if not placed[npc] then added[#added + 1] = npc end
+  end
+  table.sort(added)
+  for _, npc in ipairs(added) do merged[#merged + 1] = filed_by[npc] end
+  return merged
+end
+
+-- The other ways the Forever item record says an item is obtained, sorted; nil when none.
+local ITEM_SOURCES = {
+  { field = "objectDrops", source = "object" },
+  { field = "vendors", source = "vendor" },
+  { field = "itemDrops", source = "container" },
+}
+local function item_sources(it)
+  local out = {}
+  for _, s in ipairs(ITEM_SOURCES) do
+    local list = it[s.field]
+    if type(list) == "table" and next(list) then out[#out + 1] = s.source end
+  end
+  table.sort(out)
+  return #out > 0 and out or nil
+end
+
+-- The Forever item record's npcDrops are the droppers. QuestieDB's drop tables are
+-- Classic data (support/Forever/DropTables/classicItemDrops.lua) and name mobs Forever
+-- does not (3900 Pupellyverbos Port: bottles on the shore, a Classic Gammerita entry),
+-- so they give only the rates of droppers the record lists. With no table the record's
+-- order stays (item_kills takes the first of equal droppers); with one, sorted by mob.
+local function record_drops(it, table_drops, notes)
+  local record = it.npcDrops or {}
+  if not table_drops then
+    local drops = {}
+    for _, npc in ipairs(record) do drops[#drops + 1] = { npc = npc } end
+    return drops
+  end
+  local listed = {}
+  for _, npc in ipairs(record) do listed[npc] = true end
+  local drops, seen, left_out = {}, {}, 0
+  for _, d in ipairs(table_drops) do
+    if listed[d.npc] then
+      drops[#drops + 1] = d
+      seen[d.npc] = true
+    else
+      left_out = left_out + 1
+    end
+  end
+  for npc in pairs(listed) do
+    if not seen[npc] then drops[#drops + 1] = { npc = npc } end
+  end
+  -- Source:drops gives one entry a mob, so each mob appears once here.
+  table.sort(drops, function(a, b) return a.npc < b.npc end)
+  if left_out > 0 then
+    notes[#notes + 1] = left_out == 1
+      and "1 Classic drop-table dropper not in the Forever item record was left out"
+      or left_out .. " Classic drop-table droppers not in the Forever item record were left out"
+  end
+  return drops
+end
+
 function Catalog:item(id)
   id = tonumber(id)
   if not id then return nil end
@@ -626,13 +809,11 @@ function Catalog:item(id)
     if not it then
       self._items[id] = false
     else
-      -- QuestieDB drop tables give rates; without them, npcDrops gives droppers only.
-      local drops = self.questie.drops and self.questie:drops(id)
-      if not drops then
-        drops = {}
-        for _, npc in ipairs(it.npcDrops or {}) do drops[#drops + 1] = { npc = npc } end
-      end
-      self._items[id] = { id = id, name = it.name, drops = drops, notes = {} }
+      local notes = {}
+      local drops = record_drops(it, self.questie.drops and self.questie:drops(id), notes)
+      local filed = self.item_rates[tostring(id)]
+      if filed then drops = self:_merge_file_drops(drops, filed, notes) end
+      self._items[id] = { id = id, name = it.name, drops = drops, notes = notes, sources = item_sources(it) }
     end
   end
   return self._items[id] or nil
