@@ -288,3 +288,75 @@ The builder may shape the module's functions as the tests need.
   `catalog/counts.example.json` gains an `items` example.
 - `CLAUDE.md`: module map row for `world/` and the Active Entropy note on
   `actions.lua`, if the new call sites change it.
+
+## Amendments (2026-12-03, after review)
+
+Review changed five points. The text above is kept as written; where it and
+this section disagree, this section holds.
+
+**1. What counts as a kill objective.** The anti-goals say:
+
+> A talk-to NPC (the `talk_to` heuristic in `kills.lua`) is never progressed
+> by a shared kill.
+
+Now `kills.is_kill_objective` decides, for paying kill XP and for sharing
+alike. In order: QuestieDB's objective icon (the catalog's `how`): only `slay`
+and `loot` are kills; `event`, `object`, `talk`, `interact` and `mount` are
+not. Then `made_by`: an item the quest's own item makes (The Super Snapper FX)
+is no kill. Only for an npc objective with no icon does the `talk_to` guess
+(quest starter or ender, no level range, any npc flag) still decide.
+
+**2. Droppers and their rates.** "Sharing a kill" says:
+
+> **Item objective** whose catalog item lists `M` as a dropper
+
+The droppers are the mobs in QuestieDB's Forever item record (`npcDrops`).
+QuestieDB's drop table is Classic data: it gives only the rates of those
+droppers, and a mob it names that the record does not is left out, with a note
+on the item (shown on each quest that wants it). The counts file can still
+give a rate, or add a dropper.
+
+**3. One tally per item, across quests.** "Sharing a kill" says:
+
+> the `n` kills are added to that objective's *kill tally*.
+
+and "Tallies are kept per item objective, and within it per drop rate". That
+let two quests wanting one item convert the same kills twice, out of step.
+Now the tally is kept per (item, rate or none, stack) and shared by every quest
+in the log that wants the item. A batch of kills is converted once: its items
+go into the bags once, up to the most that any of those quests (kill
+objectives only) still lacks, and each of them that lacked some gets a
+`shared` entry with that number of items. Kills past what fills that room drop
+nothing. With no room at all the kills do not touch the tally. The step's own
+objective still draws on the tally (`take`), now the item's. The tally is
+dropped when no quest in the log wants the item.
+
+**4. How a record credits an accept.** "Open sticky rows" says:
+
+> each open record's kills are shared with the new quest's objectives exactly
+> as above. A quest that was already in the log when the kills were made got
+> them then, so nothing is counted twice.
+
+That missed kills that already became the item for another quest. A record
+now remembers, per mob and item, the kills already spent on that item: those
+the row itself made for it, and those that went into the item's tally. At an
+accept, an item objective is credited only from the rest, into its own room;
+a kill objective takes all of the record's kills of its mob, as before. Kills
+that dropped nothing because every quest wanting the item was full are not
+spent, so they count at the accept. What an accept converts is spent too, so a
+second accept for the same item gets nothing from the same kills.
+
+**5. Matching and closing records.** "Open sticky rows" says:
+
+> (for a questless row, the same action and name)
+
+and
+
+> A record closes when the driver acts on a step whose index is at or past the
+> `US` index
+
+A questless sticky row's `US` step must itself be questless: a `US` step with
+the same action and name but quest ids does not close it. And the check runs
+on every step the driver acts on (`close_through`), sticky rows included; a
+row's own record joins the closable records only when the row ends, so it is
+never closed by its own act.
