@@ -1,6 +1,7 @@
 -- Shared kill credit: a kill made for one quest also counts for every other quest in
 -- the log that wants that mob (a kill objective) or its drops (an item objective).
--- Kill objectives move at once. Item objectives share one tally of kills per (item,
+-- Only quests in the log when the kill is made get it: a quest taken later starts from
+-- nothing, and nothing is banked for an item no quest in the log wants. Kill objectives move at once. Item objectives share one tally of kills per (item,
 -- drop rate, stack), however many quests want the item: the game rolls loot once per
 -- kill and every quest reads the same bag count. The tally turns into items with the
 -- drop model the driver uses to plan kills (kills.items_from), so shared and planned
@@ -119,8 +120,7 @@ end
 -- kills were made for (it gets them elsewhere), and any objective for that item too.
 -- Each item the mob drops is converted once, and every objective for it that had room
 -- gets an entry with the items added. Returns the list of what was shared and whether
--- the bags changed. Only quests in the log now get anything: a kill never counts for a
--- quest taken later.
+-- the bags changed.
 function KillShare:killed(npc_id, n, skip)
   local w = self.world
   local log = w.log
