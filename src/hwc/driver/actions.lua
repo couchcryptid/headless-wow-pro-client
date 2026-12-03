@@ -515,13 +515,20 @@ local function perform_objectives(ctx, step, out)
   after_levels(ctx, out.levels)
 end
 
--- An in-log quest's objective for item id, if any: it says how the item is obtained.
-local function objective_in_log(log, id)
+-- Whether item id is got by killing, judged from every in-log objective for it: yes when
+-- none wants it (it has droppers) or when at least one wants it as a kill drop; no when
+-- every one gets it some other way (its own item makes it, or it is talked for, used, ...).
+local function loot_by_kills(log, id)
+  local any = false
   for _, qid in ipairs(log.order or {}) do
     for _, obj in ipairs(log:get(qid).quest.objectives or {}) do
-      if obj.kind == "item" and obj.ids and obj.ids[1] == id then return obj end
+      if obj.kind == "item" and obj.ids and obj.ids[1] == id then
+        if kills.is_kill_objective(obj) then return true end
+        any = true
+      end
     end
   end
+  return not any
 end
 
 -- A C/K with no quest (AVAILABLE only gates it: Riverglades K Scaldaron|AVAILABLE|95935|
@@ -532,12 +539,9 @@ end
 local function credit_loot_kills(ctx, step, out)
   for _, it in ipairs(parse_loot(step.tags and step.tags.lootitem)) do
     local need = it.n - ctx.world.player:item_count(it.id)
-    local obj = objective_in_log(ctx.world.log, it.id)
-    -- An item an in-log quest gets some other way than killing (its own item makes it,
-    -- or it is talked for, used, ...) pays no kills, like one with no dropper;
-    -- apply_item_tag still adds it.
-    local by_kills = not obj or kills.is_kill_objective(obj)
-    if need > 0 and by_kills then
+    -- An item the log gets only some other way than killing pays no kills, like one
+    -- with no dropper; apply_item_tag still adds it.
+    if need > 0 and loot_by_kills(ctx.world.log, it.id) then
       local levels, elite = credit_kills(ctx, out, { kind = "item", ids = { it.id }, count = need })
       out.levels = out.levels + levels
       out.elite = out.elite or elite

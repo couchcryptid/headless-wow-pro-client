@@ -682,6 +682,17 @@ describe("shared kill credit", function()
     assert.is_nil(o.kills)
   end)
 
+  -- 92102 wants 5101 as a kill drop, 92108 by talking: one quest that kills for it is enough.
+  for _, order in ipairs({ { 92102, 92108 }, { 92108, 92102 } }) do
+    it("a questless loot step pays kills when any in-log quest kills for the item (" ..
+      order[1] .. " first)", function()
+      local ctx = setup()
+      actions.perform(ctx, step("A", { order[1] })); actions.perform(ctx, step("A", { order[2] }))
+      local o = actions.perform(ctx, step("K", {}, { lootitem = "5101 2" }))
+      assert.same({ { npc = 2102, count = 6 } }, o.kills)
+    end)
+  end
+
   it("an accept inside an open record's span gets its kills and fires the events", function()
     local ctx, E, w = setup()
     actions.perform(ctx, step("A", { 92102 }))
