@@ -17,7 +17,6 @@
 **Phase 2: Execution (The Impact)**
 - `Skill(superpowers:executing-plans)` dispatches `Skill(superpowers:test-driven-development)` per cycle.
 - **Mechanical Fixes only**: do not allow procedural "vibes" to substitute for tests.
-- **Per-cycle interrogation**: SonarQube + Semgrep on changed paths; resolve before next file.
 - **Gate failure** → `Skill(superpowers:systematic-debugging)` four-phase methodology (reproduce → isolate → hypothesize → verify) rooted on the specific finding. No fix before root cause. Back into execution, re-verify.
 - **Close** with `Skill(superpowers:verification-before-completion)` — evidence before success claims.
 
@@ -73,7 +72,7 @@ Do these in order every time, including for a one-line fix. Run them again on la
 - XP rows other than level 29 are unverified for Forever.
 - Objective counts can't be checked by machine.
 - Arrival data has gaps; they show up as `arrival-data-gap` notices.
-- The tool setup is degraded: CodeGraph MCP isn't configured, and SonarQube MCP fails to connect because it needs a container runtime. Use Grep/Read until they're available.
+- The tool setup is degraded: CodeGraph MCP isn't configured. Use Grep/Read until it's available.
 
 ## Primary Code-Lookup Tool: CodeGraph MCP (token-efficient)
 CodeGraph MCP is the **primary** tool for any symbol-level or dependency-level code lookup — not a preference, the default path. Rationale is token efficiency: `codegraph_*` returns structured symbol data; `Grep` returns raw lines that force follow-up reads and burn context. Not a gate; overhead reduction.
