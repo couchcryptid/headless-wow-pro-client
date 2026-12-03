@@ -77,6 +77,18 @@ describe("config.load", function()
     end
   end)
 
+  it("has no rank by default and keeps 1, 2 or 3", function()
+    assert.is_nil(config.load({}).rank)
+    for _, n in ipairs({ 1, 2, 3 }) do assert.equal(n, config.load({ rank = n }).rank) end
+  end)
+
+  it("rejects a rank that isn't 1, 2 or 3", function()
+    for _, v in ipairs({ 0, 4, 1.5, -1, "3", true }) do
+      assert.has_error(function() config.load({ rank = v }) end,
+        "hwc: rank must be 1, 2 or 3: " .. tostring(v))
+    end
+  end)
+
   it("defaults to no professions and keeps a professions list", function()
     local dir = fake_addon()
     assert.same({}, config.load({ addon_path = dir }).professions)

@@ -38,6 +38,15 @@ local function valid_level(v)
   return nil, "--starting-level needs a whole number from 1 to " .. cap
 end
 
+-- WoW-Pro's default guide rank (WoWPro.lua:345): what a run plays without --rank.
+local DEFAULT_RANK = 2
+
+-- Exactly 1, 2 or 3: "03" or "3.0" is a typo, not a rank.
+local function valid_rank(v)
+  if v:match("^[123]$") then return tonumber(v) end
+  return nil, "--rank needs 1, 2 or 3"
+end
+
 -- --out "" or --relative-to "" would quietly mean the current directory.
 local function non_empty(name)
   return function(v)
@@ -49,7 +58,7 @@ end
 local decl = {
   name = "run",
   summary = "Play one character along the guide chain; write findings and its run log",
-  usage = "--race RACE --class CLASS [--professions LIST] [--starting-level N] [--enable-dungeons] [options]",
+  usage = "--race RACE --class CLASS [--professions LIST] [--starting-level N] [--rank N] [--enable-dungeons] [options]",
   description = "Play one character along the guide chain; write findings and its run log.\n"
     .. "Run it from a WoW-Pro folder (the one holding WoWPro/WoWPro.toc) or below it.",
   needs_folder = true,
@@ -64,6 +73,8 @@ local decl = {
       help = "What the character knows from the start, e.g. herbalism,skinning.", see = "hwc list professions" },
     { name = "starting-level", metavar = "N", validate = valid_level, default_text = "1",
       help = "Level the character starts at, 1 to 60." },
+    { name = "rank", metavar = "N", validate = valid_rank, default_text = tostring(DEFAULT_RANK),
+      help = "WoW-Pro guide rank, 1 to 3: which optional (RANK) steps the guide shows." },
     { name = "enable-dungeons", flag = true,
       help = "Take the guide's dungeon quests (turns off WoW-Pro's Skip Dungeon Quests)." },
     { name = "include", metavar = "PATTERN", filter = true, help = "Play this one guide file (a glob matching one); repeatable, played in order." },
@@ -76,6 +87,9 @@ local decl = {
   notes = {
     "--starting-level sets the level the character enters its first guide with. Without it,\n"
       .. "a run whose filters skip the start guide is raised to the first included guide's start level.",
+    "--rank sets WoW-Pro's guide rank for the character, the setting a player changes with the\n"
+      .. "Toon Rank slider; the addon hides each |RANK| step above it (a negative RANK shows at that rank only).\n"
+      .. "A rank other than " .. DEFAULT_RANK .. " adds -R<N> to the file names.",
     "--enable-dungeons turns off WoW-Pro's Skip Dungeon Quests option (saved as EnableDungeons, where\n"
       .. "true means skip). hwc plays the dungeon steps like any other: no dungeon run, no instance XP.",
     "--professions takes at most two primary professions. Cooking can't be named:\n"
@@ -243,7 +257,7 @@ local function play(ctx)
   local cfg = config.load({
     addon_path = ctx.root, race = opts.race, class = opts.class,
     professions = professions.skills(list), starting_level = opts["starting-level"],
-    enable_dungeons = opts["enable-dungeons"],
+    enable_dungeons = opts["enable-dungeons"], rank = opts.rank,
     -- Resolved once, so the run reads one QuestieDB version throughout.
     catalog = { questie_dir = config.default_questie_dir() },
   })
@@ -266,6 +280,8 @@ local function play(ctx)
   -- Level 1 is the default, so its runs keep the plain names.
   local level = opts["starting-level"]
   if level and level ~= Player.START_LEVEL then name = name .. "-L" .. level end
+  -- Likewise the default rank.
+  if opts.rank and opts.rank ~= DEFAULT_RANK then name = name .. "-R" .. opts.rank end
   local stem, rep = require("hwc.cli.run_output").write({
     log = log, scope = selection and (name .. "-filtered") or name, file_name = name,
     date = opts.date or os.date("%Y-%m-%d"), outdir = opts.out or (ctx.env.home .. "/.hwc/findings"),

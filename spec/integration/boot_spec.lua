@@ -157,6 +157,30 @@ describe("boot", function()
     assert.same({}, harness_errors(r))
   end)
 
+  it("leaves the guide rank at the addon's default without rank", function()
+    local config = require("hwc.config")
+    local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR" })
+    local saved
+    cfg.on_phase = function(name, sb)
+      if name == "after_saved_variables" then saved = rawget(sb.env, "WoWProCharDB").Rank end
+    end
+    local r = require("hwc.boot").run(cfg)
+    assert.is_nil(saved) -- the addon's OnInitialize makes the empty table, not boot
+    assert.is_nil(r.sb.env.WoWProCharDB.Rank[1])
+    assert.equal(2, require("hwc.driver.engine").new(r):rank())
+  end)
+
+  for _, n in ipairs({ 1, 3 }) do
+    it("plays guide rank " .. n .. " with rank = " .. n, function()
+      local config = require("hwc.config")
+      local cfg = config.load({ addon_path = ADDON, race = "Dwarf", class = "WARRIOR", rank = n })
+      local r = require("hwc.boot").run(cfg)
+      assert.equal(n, r.sb.env.WoWProCharDB.Rank[1])
+      assert.equal(n, require("hwc.driver.engine").new(r):rank())
+      assert.same({}, harness_errors(r))
+    end)
+  end
+
   it("Gnome Mage boots into Dun Morogh", function()
     local r = boot("Gnome", "MAGE")
     print_addon_errors(r)

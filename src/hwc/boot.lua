@@ -212,6 +212,11 @@ function M.run(cfg)
   -- inverted: EnableDungeons = true means skip (WoWPro_Broker.lua:2585). A saved
   -- false survives OnInitialize, which only defaults a nil (WoWPro.lua:559).
   if cfg.enable_dungeons then env.WoWProCharDB.EnableDungeons = false end
+  -- hwc run --rank sets the character's guide rank in the slot the in-game Toon Rank
+  -- slider writes (WoWPro_Config.lua:2056) and WoWPro.GuideRank reads before the
+  -- global default (WoWPro_Broker.lua:612). OnInitialize only defaults a nil Rank
+  -- (WoWPro.lua:527).
+  if cfg.rank then env.WoWProCharDB.Rank = { [1] = cfg.rank } end
   phase("after_saved_variables")
   fire("ADDON_LOADED", "WoWPro")
   phase("after_addon_loaded_wowpro")

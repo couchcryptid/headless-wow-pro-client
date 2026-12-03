@@ -229,6 +229,11 @@ describe("labels and notes for wording the markdown carried", function()
   it("glosses the guide rank, or nothing", function()
     assert.equal("Guide rank: 2 (WoWPro's setting for which optional steps are shown).", report.rank_note(2))
     assert.is_nil(report.rank_note(nil))
+    assert.equal("Guide rank: 2 (WoWPro's setting for which optional steps are shown).", report.rank_note(2, 0))
+    assert.equal("Guide rank: 1 (WoWPro's setting for which optional steps are shown). The 1 accept it hides "
+      .. "isn't listed as a finding.", report.rank_note(1, 1))
+    assert.equal("Guide rank: 2 (WoWPro's setting for which optional steps are shown). The 3 accepts it hides "
+      .. "aren't listed as findings.", report.rank_note(2, 3))
   end)
 
   it("lists the filters in order, on one line, or nothing", function()
@@ -268,6 +273,7 @@ describe("labels and notes for wording the markdown carried", function()
   it("puts the notes in the header", function()
     local notes = report.build({}, { rank = 3, jumped = { "GA" } }).header.notes
     assert.equal(report.rank_note(3), notes.rank)
+    assert.equal(report.rank_note(1, 4), report.build({}, { rank = 1, rank_skipped = 4 }).header.notes.rank)
     assert.equal(report.jumped_note({ "GA" }), notes.jumped)
     assert.is_nil(notes.dungeons)
     assert.is_nil(notes.carried)

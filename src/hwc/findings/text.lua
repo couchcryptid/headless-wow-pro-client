@@ -303,6 +303,7 @@ function text.title(f)
   local s = f.signal
   local nm = name_of(f)
   if s == "never-shown-accept" then
+    if f.pre_rank then return nm .. " is never offered: its prerequisite is hidden by the guide rank" end
     return nm .. " is never offered"
   elseif s == "hidden-use-step" then
     return nm .. " is never shown"
@@ -394,6 +395,16 @@ local function clauses(f, ctx)
   ctx = ctx or {}
   if s == "never-shown-accept" then
     local pre = f.why and f.why:match(text.PRE_NOT_MET)
+    local hid = pre and f.pre_rank
+    if hid then
+      -- The prerequisite's accept is a step the guide rank hides (driver.run rank_hidden_prerequisite).
+      local where = (hid.file ~= f.file and (tostring(hid.file) .. " ") or "") .. "line " .. tostring(hid.line)
+      local only = hid.rank < 0 and (" (shown at rank " .. -hid.rank .. " only)") or ""
+      return "The guide tells you to accept this quest, but WoWPro hides the step because its prerequisite, "
+        .. text.quest_ref(pre, f.pre_qname, f.pre_chain) .. ", is never taken: the accept for it (" .. where
+        .. ") is RANK " .. hid.rank .. only .. ", which guide rank " .. hid.played .. " hides. This step isn't hidden at rank "
+        .. hid.played .. ", so the two steps are ranked inconsistently."
+    end
     if pre then
       return "The guide tells you to accept this quest, but WoWPro hides the step because its prerequisite, "
         .. text.quest_ref(pre, f.pre_qname, f.pre_chain) .. ", is never completed."

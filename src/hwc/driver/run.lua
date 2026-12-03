@@ -232,7 +232,7 @@ function Driver:open(gid)
       info.steps[i] = { action = s.action, name = s.name, qids = copy_array(s.qids), line = s.line,
         ordinal = s.ordinal, dungeon = s.tags and s.tags.dungeon ~= nil, prof = s.tags and s.tags.prof,
         use = s.tags and s.tags.use, loot = s.tags and s.tags.lootitem, optional = s.tags and s.tags.optional,
-        rep = s.rep }
+        rank = s.tags and s.tags.rank, rep = s.rep }
       if s.action == "A" then info.accepts[#info.accepts + 1] = i end
       if s.action == "U" and s.tags and s.tags.use and s.tags.lootitem then info.uses[#info.uses + 1] = i end
     end
@@ -401,15 +401,31 @@ function Driver:close(gid, full)
   local function unshown(i)
     return not info.seen[i] and i < limit and not run.already_done(info.why[i])
   end
+  local rank = self.E:rank()
+  local function hidden_accept(i)
+    local s = info.steps[i]
+    return unshown(i) and not self:taken(s.qids) and not self:lacks_profession(s)
+  end
+  -- The accepts the guide rank hid (hwc run --rank): the setting working, so run info, not
+  -- signals. Collected first, so a step can name one that comes after it.
+  local by_rank = {}
   for _, i in ipairs(info.accepts) do
     local s = info.steps[i]
-    if unshown(i) and not self:taken(s.qids) and not self:lacks_profession(s) then
+    if hidden_accept(i) and run.hidden_by_rank(s.rank, rank) then
+      by_rank[i] = true
+      local r = self.log.rank_skips
+      r[#r + 1] = { gid = gid, file = info.file, line = s.line, qid = s.qids[1], name = s.name, rank = tonumber(s.rank) }
+    end
+  end
+  for _, i in ipairs(info.accepts) do
+    local s = info.steps[i]
+    if not by_rank[i] and hidden_accept(i) then
       if s.dungeon and self.E:completed(i, gid) then
         -- Skip Dungeon Quests completed it unshown: run info, not a signal.
         local d = self.log.dungeon_skips
         d[#d + 1] = { gid = gid, file = info.file, line = s.line, qid = s.qids[1], name = s.name }
       else
-        self:record_hidden_step(gid, info, i, "never-shown-accept")
+        self:rank_hidden_prerequisite(self:record_hidden_step(gid, info, i, "never-shown-accept"), rank)
       end
     end
   end
@@ -531,6 +547,32 @@ function Driver:lacks_profession(step)
   local proflvl = (lvl == "*") and 101 or (tonumber(lvl or exp) or 1)
   if proflvl == 0 then return false end
   return not self.W.player:knows_skill(name)
+end
+
+-- A never-shown accept whose unmet prerequisite's own accept the guide rank hid, in this
+-- guide or an earlier one (RunLog.rank_skips): the step isn't hidden by the rank but can
+-- never show at it, so the two steps are ranked inconsistently. sig.pre_rank names the
+-- hidden accept: { rank = its RANK, played = the guide rank, file, line }.
+function Driver:rank_hidden_prerequisite(sig, rank)
+  local pre = tonumber(sig.why and sig.why:match(findings_text.PRE_NOT_MET))
+  -- A quest another accept gave since was taken, so the rank is not the cause; and with
+  -- no rank from the engine there is nothing to name.
+  if not pre or not rank or self:taken({ pre }) then return end
+  for _, r in ipairs(self.log.rank_skips) do
+    if r.qid == pre then
+      sig.pre_rank = { rank = r.rank, played = rank, file = r.file, line = r.line }
+      return
+    end
+  end
+end
+
+-- Whether the guide rank hides a step, as NextStep decides it (WoWPro_Broker.lua:3594-3610):
+-- a RANK above the rank is skipped, and a negative RANK shows only at exactly that rank.
+-- step_rank is the step's RANK tag (a string, or nil); rank is WoWPro.GuideRank's number.
+function run.hidden_by_rank(step_rank, rank)
+  local r = tonumber(step_rank)
+  if not r or not rank then return false end
+  return (r < 0 and -r ~= rank) or r > rank
 end
 
 function run.already_done(why)
@@ -1057,6 +1099,8 @@ function run.drive(ctx, opts)
     -- still a never-shown-accept.
     skip_dungeons = ctx.engine:skip_dungeons(),
     dungeon_skips = {},
+    -- Accepts the guide rank hid (Driver:close): run info, like dungeon_skips.
+    rank_skips = {},
     carried = {},
     -- Actions the player takes off-guide: { gid, file, line, qid, action = "U",
     -- for_line = <the T step's line>, events, levels } (Driver:perform_offguide).

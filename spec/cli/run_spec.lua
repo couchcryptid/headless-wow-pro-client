@@ -169,6 +169,70 @@ describe("hwc run: --enable-dungeons", function()
   end)
 end)
 
+describe("hwc run: --rank", function()
+  it("passes no rank when the option is left out", function()
+    local code, _, err, calls = play(dw())
+    assert.equal(0, code, err)
+    assert.is_nil(calls[1].cfg.rank)
+  end)
+
+  for _, n in ipairs({ 1, 3 }) do
+    it("plays rank " .. n .. " and names the files with it", function()
+      local code, _, err, calls, outdir = play(dw("--rank", tostring(n)))
+      assert.equal(0, code, err)
+      assert.equal(n, calls[1].cfg.rank)
+      local path = only(outdir, "Dwarf-WARRIOR-R" .. n)
+      local stem = path:gsub("%.json$", "")
+      assert.equal("file", lfs.attributes(stem .. "/Dwarf-WARRIOR-R" .. n .. ".json", "mode"))
+    end)
+  end
+
+  it("counts the accept lines the rank hid in the report's rank note", function()
+    local report = require("hwc.findings.report")
+    local code, _, err, _, outdir = play(dw("--rank", "1"))
+    assert.equal(0, code, err)
+    local header = read_json(only(outdir, "Dwarf-WARRIOR-R1")).header
+    assert.equal(2, header.rank_skipped)
+    assert.equal(report.rank_note(1, 2), header.notes.rank)
+    local _, _, _, _, plain = play(dw())
+    assert.equal(report.rank_note(2), read_json(only(plain, "Dwarf-WARRIOR")).header.notes.rank)
+  end)
+
+  it("rank 2 keeps the plain file names", function()
+    local code, _, err, calls, outdir = play(dw("--rank", "2"))
+    assert.equal(0, code, err)
+    assert.equal(2, calls[1].cfg.rank)
+    assert.equal("file", lfs.attributes(only(outdir, "Dwarf-WARRIOR"), "mode"))
+  end)
+
+  it("takes --rank=3", function()
+    local code, _, err, calls = play(dw("--rank=3"))
+    assert.equal(0, code, err)
+    assert.equal(3, calls[1].cfg.rank)
+  end)
+
+  it("puts the rank after the professions and the level in the file names", function()
+    local code, _, err, _, outdir = play(dw("--professions", "skinning", "--starting-level", "12", "--rank", "3"))
+    assert.equal(0, code, err)
+    assert.equal("file", lfs.attributes(only(outdir, "Dwarf-WARRIOR-skinning-L12-R3"), "mode"))
+  end)
+
+  for _, bad in ipairs({ "0", "4", "1.5", "3.0", "03", " 3", "-1", "two", "" }) do
+    it("rejects --rank " .. (bad == "" and '""' or bad), function()
+      local code, _, err = usage(dw("--rank", bad))
+      assert.equal(2, code)
+      assert.equal("hwc: --rank needs 1, 2 or 3\nsee hwc run --help\n", err)
+    end)
+  end
+
+  it("explains the option in hwc help run", function()
+    local code, out = usage({ "help", "run" })
+    assert.equal(0, code)
+    assert.truthy(out:find("--rank", 1, true))
+    assert.truthy(out:find("RANK", 1, true))
+  end)
+end)
+
 describe("hwc run: usage errors", function()
   it("refuses cooking with a hint", function()
     local code, out, err = usage(dw("--professions", "cooking"))

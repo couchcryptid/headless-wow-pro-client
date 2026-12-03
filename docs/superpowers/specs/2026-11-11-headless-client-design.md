@@ -62,6 +62,7 @@ Today the only way to check a WoW-Pro guide fix is to level an alt in the game c
   - **Why it's rank 2:** a fresh character has no `WoWProCharDB.Rank` overrides, so `WoWPro.GuideRank` (`WoWPro_Broker.lua:602`) falls through to the profile default `rank = 2` (`WoWPro.lua:345`).
   - **Out of scope:** comparing ranks, a rank matrix, or any work on the engine's rank capability or the guides' `|RANK|` flags. That's routing work.
   - **Guard:** the findings header records the rank, and one check asserts the engine reports rank 2.
+  - **Since 2026-12-02:** `hwc run --rank N` lets a run choose the rank; see `2026-12-02-rank-flag-design.md`. Rank 2 stays the default.
 - **Dungeons (user's decision, 2026-11-11):** guide and engine defaults, with no dungeon flag, no dungeon runs and no instance XP this pass.
   - **Faithful default:** with the default `EnableDungeons = true`, the engine auto-completes every `|DUNGEON|` accept ("No optional Dungeon quests desired", `WoWPro_Broker.lua:2588–2592`). The condition isn't inverted: `EnableDungeons` is saved under that name, but the options panel labels it "Skip Dungeon Quests" (`WoWPro_Config.lua:1179`).
   - **In the report (2026-11-12):** the skipped accepts are expected for this client, so they are not findings. The RunLog records the setting (`skip_dungeons`) and each skipped accept (`dungeon_skips`), and "About this run" states the setting and the count.

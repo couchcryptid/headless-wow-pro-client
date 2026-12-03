@@ -94,8 +94,14 @@ function M.load(tbl)
   if enable_dungeons ~= nil and type(enable_dungeons) ~= "boolean" then
     error("hwc: enable_dungeons must be true or false: " .. tostring(enable_dungeons), 0)
   end
+  local rank = tbl.rank
+  if rank ~= nil and rank ~= 1 and rank ~= 2 and rank ~= 3 then
+    error("hwc: rank must be 1, 2 or 3: " .. tostring(rank), 0)
+  end
   return {
     addon_path = addon_path,
+    -- WoW-Pro's guide rank (hwc run --rank); nil keeps the addon's default of 2.
+    rank = rank,
     -- true (hwc run --enable-dungeons) turns off WoW-Pro's Skip Dungeon Quests; nil keeps the addon's default.
     enable_dungeons = enable_dungeons or nil,
     -- nil: the default level 1, and the first included guide's startlevel may raise it (driver jump).

@@ -397,6 +397,129 @@ describe("driver.run", function()
     assert.same({ { gid = "G1", file = "g1.lua", line = 102, qid = 3, name = "Deadmines" } }, log.dungeon_skips)
   end)
 
+  -- The guide rank hides a step whose RANK is above it, and a negative RANK at any other
+  -- rank (WoWPro_Broker.lua:3594-3610). That is the setting working: run info, not a signal.
+  it("records an unshown accept the guide rank hides as a rank skip, not a signal", function()
+    local steps = {
+      { action = "R", name = "a" },
+      { action = "A", name = "Above", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true },
+      { action = "A", name = "Only At Three", qids = { 4 }, tags = { rank = "-3" }, why = "NextStep(): SkippedStep.", hidden = true },
+      { action = "A", name = "At Rank", qids = { 5 }, tags = { rank = "2" }, why = "PRE not met", hidden = true },
+      { action = "A", name = "Below", qids = { 6 }, tags = { rank = "1" }, why = "PRE not met", hidden = true },
+      { action = "A", name = "Only At Two", qids = { 7 }, tags = { rank = "-2" }, why = "PRE not met", hidden = true },
+    }
+    local log = drive(one_guide(steps), { G1 = { { complete = { 1 } }, nil, nil, nil, nil, nil, { complete = { 7 }, done = true } } })
+    local hidden = signals(log, "never-shown-accept")
+    assert.equal(3, #hidden)
+    assert.equal("At Rank", hidden[1].name)
+    assert.equal("Below", hidden[2].name)
+    assert.equal("Only At Two", hidden[3].name)
+    assert.same({
+      { gid = "G1", file = "g1.lua", line = 102, qid = 3, name = "Above", rank = 3 },
+      { gid = "G1", file = "g1.lua", line = 103, qid = 4, name = "Only At Three", rank = -3 },
+    }, log.rank_skips)
+  end)
+
+  -- A step the rank doesn't hide whose prerequisite's accept it does hide: the guide offers a
+  -- quest that can't be taken at this rank. The signal names the cause, wherever the
+  -- prerequisite's accept sits in the guide.
+  it("names the rank-hidden accept behind a never-shown accept's unmet prerequisite", function()
+    local PRE = "NextStep:PRE&(3): A mandatory prereq was not met: 3"
+    local one = { action = "A", name = "Part One", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true }
+    local two = { action = "A", name = "Part Two", qids = { 4 }, why = PRE, hidden = true }
+    local other = { action = "A", name = "Other", qids = { 9 }, why = "NextStep:PRE&(8): A mandatory prereq was not met: 8", hidden = true }
+    for _, order in ipairs({ { one, two, other }, { two, other, one } }) do
+      local steps = { { action = "R", name = "a" }, order[1], order[2], order[3] }
+      local log = drive(one_guide(steps), { G1 = { { complete = { 1 } }, nil, nil, nil, { complete = { 5 }, done = true } } })
+      local hidden = signals(log, "never-shown-accept")
+      assert.equal(2, #hidden)
+      local by = {}
+      for _, h in ipairs(hidden) do by[h.name] = h end
+      local line = order[1] == one and 102 or 104
+      assert.same({ rank = 3, played = 2, file = "g1.lua", line = line }, by["Part Two"].pre_rank)
+      assert.is_nil(by["Other"].pre_rank)
+    end
+  end)
+
+  -- An earlier guide's rank skip says nothing once a later guide's own accept gave the quest:
+  -- the prerequisite was taken, so the rank is not why the follow-on never showed.
+  describe("an earlier guide's rank-hidden accept", function()
+    local PRE = "NextStep:PRE&(3): A mandatory prereq was not met: 3"
+    local function two_guides(g2_steps)
+      return {
+        G1 = { startlevel = 1, next_gid = "G2", file = "g1.lua", steps = {
+          { action = "R", name = "a" },
+          { action = "A", name = "Opt", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true },
+          { action = "T", name = "last" } } },
+        G2 = { startlevel = 5, file = "g2.lua", steps = g2_steps },
+      }
+    end
+    local function play_two(guides, script, world, tweak)
+      local E = fx.scripted_engine(guides, script, "G1", world)
+      local perform = E.perform
+      if tweak then perform = tweak(E, perform) end
+      local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
+        errors = {}, missing_order = {}, addon = { path = "/x" } }, { perform = perform })
+      return signals(log, "never-shown-accept"), log
+    end
+    local G1 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true, switch = "G2" } }
+
+    it("is named when the quest is still never taken", function()
+      local guides = two_guides({
+        { action = "R", name = "b" },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } }, fx.fake_world())
+      assert.equal(1, #hidden)
+      assert.same({ rank = 3, played = 2, file = "g1.lua", line = 102 }, hidden[1].pre_rank)
+    end)
+
+    it("is not named when a later accept gave the quest", function()
+      local in_log = {}
+      local guides = two_guides({
+        { action = "A", name = "Opt again", qids = { 3 } },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } },
+        fx.fake_world({}, in_log), function(_, perform)
+          return function(ctx, step)
+            if step.name == "Opt again" then in_log[#in_log + 1] = 3 end
+            return perform(ctx, step)
+          end
+        end)
+      assert.equal(1, #hidden)
+      assert.equal("Next", hidden[1].name)
+      assert.is_nil(hidden[1].pre_rank)
+    end)
+
+    it("is not named when the engine can't say the rank any more", function()
+      local guides = two_guides({
+        { action = "R", name = "b" },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } },
+        fx.fake_world(), function(E, perform)
+          local calls = 0
+          function E:rank() calls = calls + 1; if calls <= 2 then return 2 end end
+          return perform
+        end)
+      assert.equal(1, #hidden)
+      assert.is_nil(hidden[1].pre_rank)
+    end)
+  end)
+
+  it("tells a step the guide rank hides from one it shows", function()
+    local hides = require("hwc.driver.run").hidden_by_rank
+    for _, c in ipairs({
+      { "1", 1, false }, { "2", 1, true }, { "3", 1, true }, { "-1", 1, false }, { "-3", 1, true },
+      { "1", 2, false }, { "2", 2, false }, { "3", 2, true }, { "-2", 2, false }, { "-3", 2, true },
+      { "3", 3, false }, { "-3", 3, false }, { "-1", 3, true },
+      { nil, 2, false }, { "x", 2, false }, { "3", nil, false },
+    }) do
+      assert.equal(c[3], hides(c[1], c[2]), "RANK " .. tostring(c[1]) .. " at rank " .. tostring(c[2]))
+    end
+  end)
+
   -- WoWPro hides a non-optional U step with an L tag until every L item is in bags
   -- (WoWPro_Broker.lua:2182, why "You don't have the required items for this step.").
   local HIDDEN_USE = "You don't have the required items for this step."

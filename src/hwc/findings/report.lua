@@ -202,9 +202,17 @@ function report.carried_note(carried)
     .. "after the run's end, so not findings: " .. plural(#carried, "quest") .. ": " .. ids(quests) .. "."
 end
 
-function report.rank_note(rank)
+-- skipped: the accepts the rank hid (RunLog.rank_skips). They are the setting working,
+-- so they are counted here instead of listed as findings.
+function report.rank_note(rank, skipped)
   if rank == nil then return nil end
-  return "Guide rank: " .. tostring(rank) .. " (WoWPro's setting for which optional steps are shown)."
+  local s = "Guide rank: " .. tostring(rank) .. " (WoWPro's setting for which optional steps are shown)."
+  local n = skipped or 0
+  if n > 0 then
+    s = s .. " The " .. plural(n, "accept") .. " it hides "
+      .. (n == 1 and "isn't listed as a finding." or "aren't listed as findings.")
+  end
+  return s
 end
 
 -- Patterns print on one line: a newline in a pattern must not break the sentence.
@@ -263,7 +271,7 @@ function report.notes(header, findings)
     starting_level = report.starting_level_note(header.starting_level),
     dungeons = report.dungeons_note(header.dungeons),
     carried = report.carried_note(header.carried),
-    rank = report.rank_note(header.rank),
+    rank = report.rank_note(header.rank, header.rank_skipped),
   }, OBJECT)
 end
 
