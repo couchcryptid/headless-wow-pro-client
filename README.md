@@ -667,8 +667,9 @@ A kill counts only for the quests in the log when it is made:
   after the kills other steps made in the span were shared with it. A quest
   accepted inside the span shares those kills, since it is in the log when they
   are made.
-- A row is paired with its `US` line as WoW-Pro pairs them: same quest, step
-  text, `QO` and `L`. A row tagged `S!US`, or one with no such `US` line (one
+- A row is paired with its `US` line as WoW-Pro pairs them: same step text,
+  `QO` and `L`, and the same quest when the `US` line has a `QID` (WoW-Pro
+  does not compare quests for a `US` line without one). A row tagged `S!US`, or one with no such `US` line (one
   for another objective does not count), is performed at its `S` line.
 - An open row is performed early when the player would finish it: when its
   quest's turn-in comes up, or when the run is past its `US` line and the row
