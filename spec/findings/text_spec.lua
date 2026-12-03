@@ -658,6 +658,11 @@ describe("arrival finding text (spec section 10)", function()
     assert.equal("hwc doesn't emulate auras, so the buff this step checks (BUFF 1229451) never appears; "
       .. "the client clicked the step off.", text.sentence(f, {}))
   end)
+  it("words a sticky-row-unpaid emulation-gap", function()
+    local f = { signal = "emulation-gap", reasons = { "sticky-row-unpaid" }, name = "sticky-row-unpaid: G:7" }
+    assert.equal("hwc deferred this sticky row to its US line, but the guide was left before that line "
+      .. "paid it, so its objectives were never done.", text.sentence(f, {}))
+  end)
   it("words the gap reasons", function()
     assert.equal("The Forever client tables aren't installed, so arrival steps aren't judged. Run hwc update.",
       text.sentence(gapf("tables-missing"), {}))

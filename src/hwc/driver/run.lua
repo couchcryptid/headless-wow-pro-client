@@ -385,6 +385,7 @@ function Driver:close(gid, full)
   local info = self.info[gid]
   if not info or info.closed then return end
   info.closed = true
+  self:finish_open_rows(gid, info)
   if info.max_acted == 0 then return end -- loaded, never played (stopped on load)
   local g = self.E:guide(gid)
   local last_line
@@ -760,7 +761,8 @@ function Driver:snapshot(cur, why, rows, out)
   return snap
 end
 
--- The first shown sticky C/K row not yet performed in this guide: one with a quest
+-- The first shown sticky C/K row this guide has neither performed nor deferred to its
+-- US step (info.sticky_done marks both): one with a quest
 -- (QID or ACTIVE), or one with no quest but an L tag. The second kind is the
 -- AVAILABLE-gated loot of an item-started quest (Riverglades K Scaldaron|AVAILABLE|95935|
 -- L|271612 1|S!US|): the loot is the player's work, and it is what shows the accept
@@ -776,50 +778,99 @@ function Driver:sticky_row(rows, info)
   return nil
 end
 
--- The open row (Driver:iterate) whose quest the current step turns in, while the engine
--- still shows the row (its objectives not done); nil when there is none.
+-- The open row (Driver:iterate) the player finishes now, while the engine still shows it
+-- (its objectives not done): one whose quest the current step turns in, or one whose US
+-- step the run has passed without it paying the row. Only a T step needs a row done
+-- first: today's guides have no other step inside a span that tests the row's quest.
+-- nil when there is none.
 function Driver:open_row_due(cur, rows, info)
-  if cur.action ~= "T" then return nil end
   for _, r in ipairs(rows) do
-    if r.sticky and info.open_rows[r.index] and not self.E:completed(r.index) then
-      for _, q in ipairs(r.qids or {}) do
-        if contains(cur.qids or {}, q) then return r end
+    local us = r.sticky and info.open_rows[r.index]
+    if us and not self.E:completed(r.index) then
+      if cur.index > us then return r end
+      if cur.action == "T" then
+        for _, q in ipairs(r.qids or {}) do
+          if contains(cur.qids or {}, q) then return r end
+        end
       end
     end
   end
   return nil
 end
 
-local function same_list(a, b)
-  if #a ~= #b then return false end
-  for i, v in ipairs(a) do
-    if b[i] ~= v then return false end
-  end
-  return true
+-- WoW-Pro's LootItemKey (WoWPro_Broker.lua:969-977): the L tag's items as sorted "id:qty".
+local function loot_key(lootitem)
+  local items = {}
+  for i, it in ipairs(actions.parse_loot(lootitem)) do items[i] = it.id .. ":" .. it.n end
+  return table.concat(items, "|")
 end
 
--- The index of a sticky row's unsticky (US) line in the current guide: the first later
--- step marked US (and not S) with the row's action and quest ids (for a questless row,
--- a questless step with its name). nil for a row tagged S!US, which ends itself, or when
--- no such step exists.
+-- WoW-Pro's StickyPairMatches (WoWPro_Broker.lua:979-1004): the US step's raw QID (only
+-- when it has one), step text, QO and L all equal the sticky row's.
+local function pair_matches(us, row)
+  local ut, rt = us.tags or {}, row.tags or {}
+  if us.qid and row.qid ~= us.qid then return false end
+  return row.name == us.name and rt.questtext == ut.questtext
+    and loot_key(rt.lootitem) == loot_key(ut.lootitem)
+end
+
+-- The index of a sticky row's unsticky (US) line in the current guide, paired as WoW-Pro
+-- pairs them: a later step marked US (and not S) that pair_matches the row, and whose
+-- first match among the guide's S (and not US) steps is this row (FindPairedStickyStep,
+-- WoWPro_Broker.lua:1006-1019, which closes that row when the US step becomes active).
+-- nil for a row tagged S!US, which ends itself, or when no such step exists: that row is
+-- played at its S line.
 function Driver:unsticky_index(row)
   if row.tags and row.tags.unsticky then return nil end
-  local qids = row.qids or {}
   local E = self.E
+  local function earlier_match(us)
+    for j = 1, row.index - 1 do
+      local s = E:step(j)
+      local t = s and s.tags or {}
+      if t.sticky and not t.unsticky and pair_matches(us, s) then return true end
+    end
+    return false
+  end
   for i = row.index + 1, E:num_steps() do
     local s = E:step(i)
     local t = s and s.tags or {}
-    if t.unsticky and not t.sticky and s.action == row.action then
-      local same
-      if #qids > 0 then
-        same = same_list(qids, s.qids or {})
-      else
-        same = #(s.qids or {}) == 0 and s.name == row.name
-      end
-      if same then return i end
-    end
+    if t.unsticky and not t.sticky and pair_matches(s, row) and not earlier_match(s) then return i end
   end
   return nil
+end
+
+-- A guide is being left with open rows not yet paid: their US step never closed them.
+-- While the engine still shows the guide, the player finishes each such row first;
+-- once the engine has moved on the row can't be played, so the loss is recorded as an
+-- emulation-gap notice (sticky-row-unpaid), never blamed on the guide.
+function Driver:finish_open_rows(gid, info)
+  if not next(info.open_rows) then return end
+  local E = self.E
+  local shown = {}
+  -- A run stopped by a fault (stuck, errors, iterations) plays nothing more.
+  if E:gid() == gid and (not self.stopped or self.stopped == "no-next-guide") then
+    for _, r in ipairs(E:rows() or {}) do shown[r.index] = r end
+  end
+  local open = {}
+  for i in pairs(info.open_rows) do open[#open + 1] = i end
+  table.sort(open)
+  for _, i in ipairs(open) do
+    if info.open_rows[i] and not E:completed(i, gid) then
+      info.open_rows[i] = nil
+      local r = shown[i]
+      if r and E:gid() == gid then
+        r.gid = r.gid or gid
+        local _, snap = self:act(r, E:rows() or {}, info)
+        snap.sticky = true
+      else
+        local s = info.steps[i]
+        local step = { gid = gid, index = i, line = s.line, ordinal = s.ordinal, action = s.action, name = s.name,
+          qids = s.qids }
+        self:signal("emulation-gap", step, { qid = s.qids[1], reason = "sticky-row-unpaid",
+          key = arrival.step_key(step, gid) })
+      end
+    end
+  end
 end
 
 -- The ids of qid's item objectives the bags are short of, as a set; empty when
@@ -969,13 +1020,17 @@ function Driver:iterate()
   -- so it stays open, unperformed: the US step, performed as the current step, makes its
   -- kills. A kill counts only for quests in the log when it is made, so making them at
   -- the S line would keep them from every quest taken inside the span.
+  -- info.open_rows maps each deferred row to its US index.
   local sticky = self:sticky_row(rows, info)
-  while sticky and self:unsticky_index(sticky) do
+  local us = sticky and self:unsticky_index(sticky)
+  while us do
     info.sticky_done[sticky.index] = true
-    info.open_rows[sticky.index] = true
+    info.open_rows[sticky.index] = us
     sticky = self:sticky_row(rows, info)
+    us = sticky and self:unsticky_index(sticky)
   end
-  -- A turn-in of an open row's quest before its US line: the player finishes the row there.
+  -- A turn-in of an open row's quest before its US line, or a US step passed without
+  -- closing the row: the player finishes the row there.
   sticky = sticky or self:open_row_due(cur, rows, info)
   if sticky then
     info.sticky_done[sticky.index] = true

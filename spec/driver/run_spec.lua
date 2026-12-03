@@ -16,7 +16,7 @@ end
 
 -- The driver over a real World on the fixture catalog, performing with the real
 -- actions.perform; the scripted engine's settle still applies `script`.
-local function drive_real(guides, script)
+local function drive_real(guides, script, extra)
   local _, _, w = fx.setup()
   local E = fx.scripted_engine(guides, script, "G1", w)
   local opts = {
@@ -25,6 +25,7 @@ local function drive_real(guides, script)
       return actions.perform(c, s)
     end,
   }
+  for k, v in pairs(extra or {}) do opts[k] = v end
   local log = run.drive({ engine = E, world = w, cfg = { race = "Dwarf", class = "WARRIOR" },
     errors = {}, missing_order = {}, addon = { path = "/x" } }, opts)
   return log, E, w
@@ -2249,6 +2250,130 @@ describe("driver.run: sticky rows and shared kills (40_44_Riverglades 180-196)",
     }), { G1 = { { complete = { 1 } }, { complete = { 2, 3 } }, nil, { complete = { 4 } } } })
     assert.same({ 1 }, sticky_snaps(log))
     assert.same({ { npc = 2102, count = 6 } }, by_index(log, 1).outcome.kills)
+  end)
+
+  -- WoW-Pro pairs a US step with a sticky row only when QID, step text, QO and L all agree
+  -- (StickyPairMatches, WoWPro_Broker.lua:979-1004). A row with no such US step is played
+  -- at its S line, so its objective is never left unpaid (25_30_Alliance.lua:37 -> :41).
+  describe("pairing a sticky row with its US step as WoW-Pro does", function()
+    -- 1 A Saving; 2 the row; 3 walk; 4 the US candidate; 5 D. The US step completes itself,
+    -- and the row too when `closes` (the engine closes the row its US step pairs with).
+    local function span(row_tags, us, row_extra, closes)
+      local row = { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = row_tags, after = 1 }
+      for k, v in pairs(row_extra or {}) do row[k] = v end
+      return drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        row,
+        { action = "R", name = "walk" },
+        us,
+      }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = closes and { 2, 4 } or { 4 } } } })
+    end
+
+    it("plays a row at its S line when the only US step is for another QO", function()
+      local log, _, w = span({ sticky = true, questtext = "1" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, questtext = "3" } })
+      assert.same({ 2 }, sticky_snaps(log))
+      assert.equal(8, w.log:have(92101, 1))
+      assert.same({ { npc = 2101, count = 8 } }, by_index(log, 2).outcome.kills)
+    end)
+
+    it("plays a row at its S line when the only US step differs in its L tag", function()
+      local log = span({ sticky = true, lootitem = "5101 2" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, lootitem = "5101 3" } })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("plays a row at its S line when the only US step differs in its step text", function()
+      local log = span(S, { action = "C", name = "Saving Sunnyglade", qids = { 92101 }, tags = US })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("plays an ACTIVE-only row (no QID) at its S line when the US step has a QID", function()
+      local log = span(S, { action = "C", name = "Saving", qids = { 92101 }, tags = US }, { qid = false })
+      assert.same({ 2 }, sticky_snaps(log))
+    end)
+
+    it("defers a row whose US step has the same QID, text, QO and L", function()
+      local log = span({ sticky = true, questtext = "1", lootitem = "5101 2" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = { unsticky = true, questtext = "1", lootitem = "5101 2" } },
+        nil, true)
+      assert.same({}, sticky_snaps(log))
+    end)
+
+    -- FindPairedStickyStep (WoWPro_Broker.lua:1006-1019) gives a US step the first sticky row
+    -- that matches it, so a second identical row has no US step of its own.
+    it("pairs a US step with the first matching row only; the second is played at its S line", function()
+      local log = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+      }), { G1 = { { complete = { 1 } }, { complete = { 3 } }, nil, { complete = { 4 } }, { complete = { 2, 5 } } } })
+      assert.same({ 3 }, sticky_snaps(log))
+    end)
+  end)
+
+  -- A deferred row's work is never dropped: its US step may be passed without paying it, or
+  -- the guide may be left before its US line.
+  describe("a deferred row whose US step does not pay it", function()
+    it("is played once the current step is past its US step", function()
+      -- The walk's settle also completes the US step (4), as if the engine skipped it.
+      local log, _, w = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        { action = "R", name = "walk on" },
+      }), { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3, 4 } }, nil, { complete = { 5 } } } })
+      local order = {}
+      for i, s in ipairs(log.steps) do order[i] = s.index end
+      assert.same({ 1, 3, 2, 5, 6 }, order)
+      assert.same({ 2 }, sticky_snaps(log))
+      assert.equal(8, w.log:have(92101, 1))
+    end)
+
+    local function two_guides()
+      return {
+        G1 = { startlevel = 1, file = "g1.lua", steps = {
+          { action = "A", name = "Saving", qids = { 92101 } },
+          { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+          { action = "R", name = "walk" },
+          { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        } },
+        G2 = { startlevel = 1, file = "g2.lua", steps = {
+          { action = "T", name = "Saving", qids = { 92101 } }, { action = "D", name = "Done" },
+        } },
+      }
+    end
+
+    it("is played before the run leaves its guide, so the next guide's turn-in passes", function()
+      -- The walk ends G1 (done, no switch): the run clicks the next listed guide.
+      local log = drive_real(two_guides(),
+        { G1 = { { complete = { 1 } }, { complete = { 2 } }, { complete = { 3 }, done = true } },
+          G2 = { { complete = { 1 } }, { complete = { 2 } } } },
+        { order = { "G1", "G2" }, included = { G1 = true, G2 = true } })
+      assert.same({ "G1", "G2" }, log.guides)
+      local row
+      for _, s in ipairs(log.steps) do if s.gid == "G1" and s.index == 2 then row = s end end
+      assert.is_true(row.sticky)
+      local turnin
+      for _, s in ipairs(log.steps) do if s.gid == "G2" and s.index == 1 then turnin = s end end
+      assert.equal("acted", turnin.outcome.kind)
+      assert.same({}, signals(log, "emulation-gap"))
+    end)
+
+    it("is a sticky-row-unpaid notice when the engine has already left its guide", function()
+      -- The walk's settle loads G2 itself: G1's row can no longer be played.
+      local log = drive_real(two_guides(),
+        { G1 = { { complete = { 1 } }, nil, { complete = { 3 }, switch = "G2" } },
+          G2 = { { complete = { 1 } }, { complete = { 2 } } } })
+      assert.same({}, sticky_snaps(log))
+      local g = signals(log, "emulation-gap")
+      assert.equal(1, #g)
+      assert.same({ "sticky-row-unpaid", "G1", 102, 92101, "G1:102" },
+        { g[1].reason, g[1].gid, g[1].line, g[1].qid, g[1].key })
+    end)
   end)
 
   it("copies an outcome's kills and shared into the step snapshot", function()

@@ -91,11 +91,15 @@ local function scripted_engine(guides, script, start, world)
     return { gid = gid, startlevel = g.startlevel, endlevel = g.endlevel, next_gid = g.next_gid,
       file = g.file, done = self.done[gid] }
   end
+  -- qid is the engine's raw QID string: the qids joined, unless the step sets it (false: no
+  -- QID, as for an ACTIVE-only step whose qids come from ACTIVE).
   function E:step(i)
     local s = steps()[i]
     if not s then return nil end
+    local qid = s.qid
+    if qid == nil and s.qids and #s.qids > 0 then qid = table.concat(s.qids, "^") end
     return { index = i, gid = self.cur_gid, action = s.action, name = s.name, qids = s.qids or {},
-      tags = s.tags or {}, rep = s.rep, line = 100 + i }
+      qid = qid or nil, tags = s.tags or {}, rep = s.rep, line = 100 + i }
   end
   function E:num_steps() return #steps() end
   function E:completed(i, gid) return self.comp[gid or self.cur_gid][i] == true end
