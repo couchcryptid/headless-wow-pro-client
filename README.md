@@ -235,8 +235,9 @@ A step the rank doesn't hide whose prerequisite's accept it does hide is still a
 finding, since the guide offers a quest that can never show at that rank. Its
 title ends "its prerequisite is hidden by the guide rank", and the sentence
 names the hidden accept's line and `RANK`: the two steps are ranked
-inconsistently. To check a guide
-at every rank, run it three times:
+inconsistently.
+
+To check a guide at every rank, run it three times:
 
 ```sh
 for r in 1 2 3; do hwc run --race Human --class WARRIOR --rank "$r"; done

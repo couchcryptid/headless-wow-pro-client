@@ -70,10 +70,16 @@ function M.with_runner(fn, played, jumps)
     end
     local names = {}
     for i, p in ipairs(cfg.professions or {}) do names[i] = p.name end
-    return { character = { race = cfg.race, class = cfg.class, professions = names }, rank = 2, steps = {},
+    return { character = { race = cfg.race, class = cfg.class, professions = names }, rank = cfg.rank or 2, steps = {},
       signals = {}, guides = guides, jumps = jumps, starting_level = cfg.starting_level or 1,
       -- Like the driver's log: WoW-Pro's Skip Dungeon Quests, off under cfg.enable_dungeons.
       skip_dungeons = not cfg.enable_dungeons, dungeon_skips = {},
+      -- At rank 1 the guide rank hid accepts on two lines (one of them twice: two passes of a guide).
+      rank_skips = cfg.rank == 1 and {
+        { gid = "GB", file = "b.lua", line = 7, qid = 3, name = "Opt", rank = 2 },
+        { gid = "GB", file = "b.lua", line = 7, qid = 3, name = "Opt", rank = 2 },
+        { gid = "GB", file = "b.lua", line = 9, qid = 4, name = "Opt Too", rank = 2 },
+      } or {},
       guide_levels = { { gid = "GB", file = cfg.addon_path .. "/WoWPro_Leveling/b.lua", start_level = 5,
         end_level = 10, enter = 1, leave = 4, finished = false, last_line = 12 } },
       stop = cfg.race == "Gnome" and { reason = "iterations", level = 4, gid = "GB" }

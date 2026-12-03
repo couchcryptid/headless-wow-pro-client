@@ -118,6 +118,19 @@ this one rule.
   `pre_rank = { rank, played, file, line }` on the signal. The finding's title
   ends "its prerequisite is hidden by the guide rank" and its sentence names the
   line, the `RANK` and the rank played.
+- **When the cause is not named**: the prerequisite quest was taken since (a
+  later accept gave it), or the engine reports no rank.
+- **Known limits** (from the pre-push review, not fixed here):
+  - A `PRE|a^b|` follow-on never gets the cause: the addon's reason for that form
+    ("None of possible prereqs was met.", `WoWPro_Broker.lua:2276`) names no id.
+  - Only the first QID of a rank-hidden accept is recorded, so a multi-QID
+    accept whose second id is the prerequisite is not matched.
+  - If the prerequisite has a second accept that is hidden for another reason,
+    the title still blames the rank while `caused_by` points at that accept.
+  - A prerequisite `accept-refused` whose prerequisite is rank-hidden names no
+    rank and has no parent finding.
+  - A `|DUNGEON|` accept the rank also hides counts as a rank skip, not a
+    dungeon skip (the addon checks dungeon first, `WoWPro_Broker.lua:2585`).
 - **Effect on default runs**: rank-2 runs lose the `never-shown-accept` findings
   for `|RANK|3|` accepts (Elwynn's "The Big Picture").
 

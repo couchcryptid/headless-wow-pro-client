@@ -187,6 +187,17 @@ describe("hwc run: --rank", function()
     end)
   end
 
+  it("counts the accept lines the rank hid in the report's rank note", function()
+    local report = require("hwc.findings.report")
+    local code, _, err, _, outdir = play(dw("--rank", "1"))
+    assert.equal(0, code, err)
+    local header = read_json(only(outdir, "Dwarf-WARRIOR-R1")).header
+    assert.equal(2, header.rank_skipped)
+    assert.equal(report.rank_note(1, 2), header.notes.rank)
+    local _, _, _, _, plain = play(dw())
+    assert.equal(report.rank_note(2), read_json(only(plain, "Dwarf-WARRIOR")).header.notes.rank)
+  end)
+
   it("rank 2 keeps the plain file names", function()
     local code, _, err, calls, outdir = play(dw("--rank", "2"))
     assert.equal(0, code, err)

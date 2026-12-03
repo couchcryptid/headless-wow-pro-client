@@ -555,7 +555,9 @@ end
 -- hidden accept: { rank = its RANK, played = the guide rank, file, line }.
 function Driver:rank_hidden_prerequisite(sig, rank)
   local pre = tonumber(sig.why and sig.why:match(findings_text.PRE_NOT_MET))
-  if not pre then return end
+  -- A quest another accept gave since was taken, so the rank is not the cause; and with
+  -- no rank from the engine there is nothing to name.
+  if not pre or not rank or self:taken({ pre }) then return end
   for _, r in ipairs(self.log.rank_skips) do
     if r.qid == pre then
       sig.pre_rank = { rank = r.rank, played = rank, file = r.file, line = r.line }

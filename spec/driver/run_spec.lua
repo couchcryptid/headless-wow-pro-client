@@ -441,6 +441,73 @@ describe("driver.run", function()
     end
   end)
 
+  -- An earlier guide's rank skip says nothing once a later guide's own accept gave the quest:
+  -- the prerequisite was taken, so the rank is not why the follow-on never showed.
+  describe("an earlier guide's rank-hidden accept", function()
+    local PRE = "NextStep:PRE&(3): A mandatory prereq was not met: 3"
+    local function two_guides(g2_steps)
+      return {
+        G1 = { startlevel = 1, next_gid = "G2", file = "g1.lua", steps = {
+          { action = "R", name = "a" },
+          { action = "A", name = "Opt", qids = { 3 }, tags = { rank = "3" }, why = "NextStep(): SkippedStep.", hidden = true },
+          { action = "T", name = "last" } } },
+        G2 = { startlevel = 5, file = "g2.lua", steps = g2_steps },
+      }
+    end
+    local function play_two(guides, script, world, tweak)
+      local E = fx.scripted_engine(guides, script, "G1", world)
+      local perform = E.perform
+      if tweak then perform = tweak(E, perform) end
+      local log = run.drive({ engine = E, world = world, cfg = { race = "Dwarf", class = "WARRIOR" },
+        errors = {}, missing_order = {}, addon = { path = "/x" } }, { perform = perform })
+      return signals(log, "never-shown-accept"), log
+    end
+    local G1 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true, switch = "G2" } }
+
+    it("is named when the quest is still never taken", function()
+      local guides = two_guides({
+        { action = "R", name = "b" },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } }, fx.fake_world())
+      assert.equal(1, #hidden)
+      assert.same({ rank = 3, played = 2, file = "g1.lua", line = 102 }, hidden[1].pre_rank)
+    end)
+
+    it("is not named when a later accept gave the quest", function()
+      local in_log = {}
+      local guides = two_guides({
+        { action = "A", name = "Opt again", qids = { 3 } },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } },
+        fx.fake_world({}, in_log), function(_, perform)
+          return function(ctx, step)
+            if step.name == "Opt again" then in_log[#in_log + 1] = 3 end
+            return perform(ctx, step)
+          end
+        end)
+      assert.equal(1, #hidden)
+      assert.equal("Next", hidden[1].name)
+      assert.is_nil(hidden[1].pre_rank)
+    end)
+
+    it("is not named when the engine can't say the rank any more", function()
+      local guides = two_guides({
+        { action = "R", name = "b" },
+        { action = "A", name = "Next", qids = { 4 }, why = PRE, hidden = true },
+        { action = "D", name = "Done" } })
+      local hidden = play_two(guides, { G1 = G1, G2 = { { complete = { 1 } }, nil, { complete = { 3 }, done = true } } },
+        fx.fake_world(), function(E, perform)
+          local calls = 0
+          function E:rank() calls = calls + 1; if calls <= 2 then return 2 end end
+          return perform
+        end)
+      assert.equal(1, #hidden)
+      assert.is_nil(hidden[1].pre_rank)
+    end)
+  end)
+
   it("tells a step the guide rank hides from one it shows", function()
     local hides = require("hwc.driver.run").hidden_by_rank
     for _, c in ipairs({
