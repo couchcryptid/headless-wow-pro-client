@@ -536,7 +536,8 @@ local function credit_loot_kills(ctx, step, out)
     -- An item an in-log quest gets some other way than killing (its own item makes it,
     -- or it is talked for, used, ...) pays no kills, like one with no dropper;
     -- apply_item_tag still adds it.
-    if need > 0 and not (obj and not kills.is_kill_objective(obj)) then
+    local by_kills = not obj or kills.is_kill_objective(obj)
+    if need > 0 and by_kills then
       local levels, elite = credit_kills(ctx, out, { kind = "item", ids = { it.id }, count = need })
       out.levels = out.levels + levels
       out.elite = out.elite or elite

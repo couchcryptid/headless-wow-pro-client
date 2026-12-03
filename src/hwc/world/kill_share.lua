@@ -64,21 +64,22 @@ end
 -- The in-log kill objectives for item that still lack some, as a set of "qid|index",
 -- and the most any of them lacks (the room a drop can fill: they all read one bag count).
 local function wanting(log, item)
-  local open, room = {}, 0
+  local lacking, room = {}, 0
   for _, qid in ipairs(log.order) do
     for index, obj in ipairs(log:get(qid).quest.objectives or {}) do
       if kill_item(obj) == item then
         local lack = obj.count - log:have(qid, index)
         if lack > 0 then
-          open[qid .. "|" .. index] = true
+          lacking[qid .. "|" .. index] = true
           room = math.max(room, lack)
         end
       end
     end
   end
-  return open, room
+  return lacking, room
 end
 
+-- Whether any in-log kill objective wants item, full or not.
 local function wanted(log, item)
   for _, qid in ipairs(log.order) do
     for _, obj in ipairs(log:get(qid).quest.objectives or {}) do
@@ -103,9 +104,9 @@ end
 -- items, which go into the bags. Returns the items added and how many of the n kills
 -- were spent on the item: all of them (the tally keeps what it did not use), less
 -- those past what filled the room. Those drop nothing, since no quest has room left:
--- they leave the tally, as before, but a record still offers them to a later accept.
--- With no room at all the kills do not touch the tally.
-function KillShare:convert(item, rate, stack, n, room)
+-- they leave the tally like the used kills, but a record still offers them to a later
+-- accept. With no room at all the kills do not touch the tally.
+local function convert(self, item, rate, stack, n, room)
   if room <= 0 then return 0, 0 end
   self.tallies[item] = self.tallies[item] or {}
   local t, k = self.tallies[item], key(rate, stack)
@@ -119,6 +120,15 @@ function KillShare:convert(item, rate, stack, n, room)
   return added, math.max(0, n - wasted)
 end
 
+-- Moves the kill objective (qid, index) by n kills, appending an entry to shared when
+-- it rose. The caller has checked that the kills serve it.
+local function progress_kills(log, qid, index, n, shared)
+  local before = log:have(qid, index)
+  log:progress(qid, index, n)
+  local rise = log:have(qid, index) - before
+  if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
+end
+
 -- Shares n kills of npc_id with the log. skip = { qid, index } is the objective the
 -- kills were made for (it gets them elsewhere), and any objective for that item too.
 -- Each item the mob drops is converted once, and every objective for it that had room
@@ -129,14 +139,14 @@ function KillShare:killed(npc_id, n, skip)
   local w = self.world
   local log = w.log
   local skip_item = skip_item_of(log, skip)
-  local open = self.open
-  if open then
-    open.kills[npc_id] = (open.kills[npc_id] or 0) + n
+  local rec = self.open
+  if rec then
+    rec.kills[npc_id] = (rec.kills[npc_id] or 0) + n
     -- The step adds the items these kills were made for itself.
-    if skip_item then spend(open, npc_id, skip_item, n) end
+    if skip_item then spend(rec, npc_id, skip_item, n) end
   end
-  local done = {}   -- item -> { added, open } for the items this batch was converted into
-  if skip_item then done[skip_item] = { added = 0, open = {} } end
+  local done = {}   -- item -> { added, lacking } for the items this batch was converted into
+  if skip_item then done[skip_item] = { added = 0, lacking = {} } end
   local shared, bags = {}, false
   for _, qid in ipairs(log.order) do
     for index, obj in ipairs(log:get(qid).quest.objectives or {}) do
@@ -144,27 +154,23 @@ function KillShare:killed(npc_id, n, skip)
         local item = kill_item(obj)
         if obj.kind == "npc" then
           if kills.objective_kills(w.catalog, obj, log:get(qid).quest) and has_id(obj.ids, npc_id) then
-            local before = log:have(qid, index)
-            log:progress(qid, index, n)
-            local rise = log:have(qid, index) - before
-            if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
+            progress_kills(log, qid, index, n, shared)
           end
         elseif item then
           local d = done[item]
           if not d then
-            d = { added = 0, open = {} }
+            d = { added = 0, lacking = {} }
             done[item] = d
             local listed, rate, stack = kills.dropper_rate(w.catalog, item, npc_id)
             if listed then
-              local room
-              d.open, room = wanting(log, item)
-              local used
-              d.added, used = self:convert(item, rate, stack, n, room)
-              if open then spend(open, npc_id, item, used) end
+              local room, used
+              d.lacking, room = wanting(log, item)
+              d.added, used = convert(self, item, rate, stack, n, room)
+              if rec then spend(rec, npc_id, item, used) end
               if d.added > 0 then bags = true end
             end
           end
-          if d.added > 0 and d.open[qid .. "|" .. index] then
+          if d.added > 0 and d.lacking[qid .. "|" .. index] then
             shared[#shared + 1] = { qid = qid, index = index, kills = n, items = d.added }
           end
         end
@@ -224,17 +230,14 @@ function KillShare:on_accept(qid)
         if obj.kind == "npc" then
           if kills.objective_kills(w.catalog, obj, e.quest) and has_id(obj.ids, npc) then
             offered[index] = (offered[index] or 0) + n
-            local before = log:have(qid, index)
-            log:progress(qid, index, n)
-            local rise = log:have(qid, index) - before
-            if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
+            progress_kills(log, qid, index, n, shared)
           end
         elseif item then
           local listed, rate, stack = kills.dropper_rate(w.catalog, item, npc)
           local left = n - spent(r, npc, item)
           if listed and left > 0 then
             offered[index] = (offered[index] or 0) + left
-            local added, used = self:convert(item, rate, stack, left, obj.count - log:have(qid, index))
+            local added, used = convert(self, item, rate, stack, left, obj.count - log:have(qid, index))
             spend(r, npc, item, used)
             if added > 0 then
               bags = true
