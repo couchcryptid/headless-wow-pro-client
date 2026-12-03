@@ -10,7 +10,7 @@ local KillShare = {}
 KillShare.__index = KillShare
 
 function KillShare.new(world)
-  return setmetatable({ world = world, tallies = {} }, KillShare)
+  return setmetatable({ world = world, tallies = {}, records = {} }, KillShare)
 end
 
 -- Mobs with different rates for one item stay apart: their kills are not equal.
@@ -25,50 +25,127 @@ local function has_id(ids, id)
   return false
 end
 
+-- Sums entries for the same (qid, index), in first-seen order.
+local function merge(list)
+  local out, at = {}, {}
+  for _, s in ipairs(list) do
+    local k = s.qid .. "|" .. s.index
+    local m = at[k]
+    if not m then
+      m = { qid = s.qid, index = s.index, kills = 0 }
+      at[k] = m
+      out[#out + 1] = m
+    end
+    m.kills = m.kills + s.kills
+    if s.progress then m.progress = (m.progress or 0) + s.progress end
+    if s.items then m.items = (m.items or 0) + s.items end
+  end
+  return out
+end
+
+-- The item an objective wants, when it is an item objective; skip = { qid, index } is
+-- the objective a kill was made for.
+local function skip_item_of(log, skip)
+  local e = skip and log:get(skip.qid)
+  local obj = e and e.quest.objectives[skip.index]
+  if obj and obj.kind == "item" then return obj.ids and obj.ids[1] end
+end
+
+-- Shares n kills of npc_id with one objective of a quest in the log, appending what it
+-- gained to shared. Returns true when the bags changed.
+function KillShare:share_objective(qid, index, obj, npc_id, n, skip_item, shared)
+  local w = self.world
+  local log = w.log
+  if obj.kind == "npc" then
+    if kills.objective_kills(w.catalog, obj, log:get(qid).quest) and has_id(obj.ids, npc_id) then
+      local before = log:have(qid, index)
+      log:progress(qid, index, n)
+      local rise = log:have(qid, index) - before
+      if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
+    end
+  elseif obj.kind == "item" and obj.ids and obj.ids[1] and obj.ids[1] ~= skip_item then
+    local listed, rate, stack = kills.dropper_rate(w.catalog, obj.ids[1], npc_id)
+    if listed then
+      local k = key(qid, index, rate, stack)
+      local tally = (self.tallies[k] or 0) + n
+      local items, used = kills.items_from(rate, tally, stack)
+      local added = math.min(items, obj.count - log:have(qid, index))
+      self.tallies[k] = tally - used
+      if items > 0 then
+        -- Kills that earned items count even when the objective's cap left room for
+        -- fewer (or none): the kills were made and shared.
+        if added > 0 then w.player:add_item(obj.ids[1], added) end
+        shared[#shared + 1] = { qid = qid, index = index, kills = n, items = math.max(added, 0) }
+        return added > 0
+      end
+    end
+  end
+  return false
+end
+
 -- Shares n kills of npc_id with the log. skip = { qid, index } is the objective the
 -- kills were made for (it gets them elsewhere), and any objective for that item too.
--- Returns the list of what was shared and whether the bags changed.
+-- Returns the list of what was shared and whether the bags changed. While a record is
+-- open (begin_record) the kills are also kept in it.
 function KillShare:killed(npc_id, n, skip)
-  local w = self.world
-  local catalog, log, player = w.catalog, w.log, w.player
-  local skip_item
-  if skip then
-    local e = log:get(skip.qid)
-    local obj = e and e.quest.objectives[skip.index]
-    if obj and obj.kind == "item" then skip_item = obj.ids and obj.ids[1] end
-  end
+  local log = self.world.log
+  if self.open then self.open.kills[npc_id] = (self.open.kills[npc_id] or 0) + n end
+  local skip_item = skip_item_of(log, skip)
   local shared, bags = {}, false
   for _, qid in ipairs(log.order) do
-    local e = log:get(qid)
-    for index, obj in ipairs(e.quest.objectives or {}) do
-      local is_skip = skip and skip.qid == qid and skip.index == index
-      if not is_skip then
-        if obj.kind == "npc" then
-          if kills.objective_kills(catalog, obj, e.quest) and has_id(obj.ids, npc_id) then
-            local before = log:have(qid, index)
-            log:progress(qid, index, n)
-            local rise = log:have(qid, index) - before
-            if rise > 0 then shared[#shared + 1] = { qid = qid, index = index, kills = n, progress = rise } end
-          end
-        elseif obj.kind == "item" and obj.ids and obj.ids[1] and obj.ids[1] ~= skip_item then
-          local listed, rate, stack = kills.dropper_rate(catalog, obj.ids[1], npc_id)
-          if listed then
-            local k = key(qid, index, rate, stack)
-            local tally = (self.tallies[k] or 0) + n
-            local items, used = kills.items_from(rate, tally, stack)
-            local added = math.min(items, obj.count - log:have(qid, index))
-            if added > 0 then
-              player:add_item(obj.ids[1], added)
-              bags = true
-              shared[#shared + 1] = { qid = qid, index = index, kills = n, items = added }
-            end
-            self.tallies[k] = tally - used
-          end
-        end
+    for index, obj in ipairs(log:get(qid).quest.objectives or {}) do
+      if not (skip and skip.qid == qid and skip.index == index) then
+        if self:share_objective(qid, index, obj, npc_id, n, skip_item, shared) then bags = true end
       end
     end
   end
   return shared, bags
+end
+
+-- An open sticky row keeps the kills it makes until its unsticky line, so a quest
+-- accepted meanwhile is credited from them (the character was standing there killing).
+-- us_index is the guide index of the row's unsticky line.
+function KillShare:begin_record(us_index)
+  self.open = { us_index = us_index, kills = {} }
+end
+
+-- Stops adding kills; a record with no kills is discarded.
+function KillShare:end_record()
+  local r = self.open
+  self.open = nil
+  if r and next(r.kills) then self.records[#self.records + 1] = r end
+end
+
+function KillShare:close_through(index)
+  local keep = {}
+  for _, r in ipairs(self.records) do
+    if r.us_index > index then keep[#keep + 1] = r end
+  end
+  self.records = keep
+end
+
+function KillShare:close_all()
+  self.records = {}
+end
+
+-- Shares each open record's kills, mob by mob in ascending id, with the objectives of
+-- qid only. Entries for the same objective are summed.
+function KillShare:on_accept(qid)
+  local log = self.world.log
+  local e = log:get(qid)
+  local shared, bags = {}, false
+  if not e then return shared, bags end
+  for _, r in ipairs(self.records) do
+    local npcs = {}
+    for npc in pairs(r.kills) do npcs[#npcs + 1] = npc end
+    table.sort(npcs)
+    for _, npc in ipairs(npcs) do
+      for index, obj in ipairs(e.quest.objectives or {}) do
+        if self:share_objective(qid, index, obj, npc, r.kills[npc], nil, shared) then bags = true end
+      end
+    end
+  end
+  return merge(shared), bags
 end
 
 -- Removes and returns up to n of the unused kills in one tally (the driver spends them
