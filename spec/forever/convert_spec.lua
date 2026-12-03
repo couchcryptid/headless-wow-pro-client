@@ -35,6 +35,19 @@ describe("forever.convert", function()
     assert.same({ { 9001, 24, 5202 }, { 9004, 24, 5205 } }, t.rows)
   end)
 
+  -- The filter reads the raw cells, so a row it drops is never typed. A kept create-item
+  -- row with no item cannot be typed: that still fails the conversion.
+  it("converts a dropped SpellEffect row with an empty item", function()
+    local t = convert.table("SpellEffect", "SpellID,Effect,EffectItemType\n9001,24,5202\n9002,6,\n")
+    assert.same({ { 9001, 24, 5202 } }, t.rows)
+  end)
+
+  it("errors on a create-item SpellEffect row with an empty item", function()
+    local ok, err = pcall(convert.table, "SpellEffect", "SpellID,Effect,EffectItemType\n9002,24,\n")
+    assert.is_false(ok)
+    assert.matches("SpellEffect: row 1: EffectItemType is not a number", err, 1, true)
+  end)
+
   it("keeps only the kept TaxiNodes columns, numeric except the name", function()
     local t = convert.table("TaxiNodes", fixture("TaxiNodes"))
     assert.same({ "ID", "Name_lang", "ContinentID", "Flags", "Pos_0", "Pos_1" }, t.columns)

@@ -714,8 +714,9 @@ Known limits:
   kill the target first. hwc under-counts XP there.
 - Drop rates come from QuestieDB's Classic drop table and are unverified for
   Forever, unless the counts file gives one.
-- An `L` tag on a step with no quest still pays kills for its drop, even for an
-  item some quest's own item makes.
+- An `L` tag on a step with no quest pays no kills for an item that a quest in
+  the log makes with its own item; for any other item it pays drop kills, made
+  or not.
 
 ### Reputation
 

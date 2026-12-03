@@ -38,20 +38,24 @@ function M.open(dir)
   if not dir then return nil, "none installed" end
   local release = read_json(dir .. "/" .. home.RELEASE_FILE)
   if not release then return nil, "none installed" end
-  -- missing: optional tables the build lacks (installed before they were added).
+  -- missing: optional tables the build lacks (installed before they were added) or
+  -- that are not readable table JSON.
   local self = setmetatable({ build = release.build, dir = dir, missing = {} }, DB)
   local t = {}
   for _, spec in ipairs(convert.TABLES) do
     local path = dir .. "/" .. spec.name .. ".json"
-    if spec.optional and not lfs.attributes(path, "mode") then
+    local tbl, err
+    if lfs.attributes(path, "mode") or not spec.optional then tbl, err = read_json(path) end
+    local ok = tbl and type(tbl.rows) == "table" and type(tbl.columns) == "table"
+    if ok then
+      t[spec.name] = records(tbl)
+    elseif spec.optional then
+      -- An optional table that is absent or unreadable is left out like one the build
+      -- predates: only the made-item check needs it, and hwc update rewrites it.
       self.missing[#self.missing + 1] = spec.name
       t[spec.name] = {}
     else
-      local tbl, err = read_json(path)
-      if not tbl or type(tbl.rows) ~= "table" or type(tbl.columns) ~= "table" then
-        return nil, err or ("hwc: forever: " .. spec.name .. ".json is not table JSON")
-      end
-      t[spec.name] = records(tbl)
+      return nil, err or ("hwc: forever: " .. spec.name .. ".json is not table JSON")
     end
   end
   self:_index(t)

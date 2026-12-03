@@ -515,6 +515,15 @@ local function perform_objectives(ctx, step, out)
   after_levels(ctx, out.levels)
 end
 
+-- The made_by of an in-log quest's objective for item id: that quest's own item makes it.
+local function made_by_in_log(log, id)
+  for _, qid in ipairs(log.order or {}) do
+    for _, obj in ipairs(log:get(qid).quest.objectives or {}) do
+      if obj.kind == "item" and obj.made_by and obj.ids and obj.ids[1] == id then return obj.made_by end
+    end
+  end
+end
+
 -- A C/K with no quest (AVAILABLE only gates it: Riverglades K Scaldaron|AVAILABLE|95935|
 -- L|271612 1|S!US|) has its L tag as its work. apply_item_tag adds the items; this
 -- credits the drop kills for the ones still short first, as credit_objective does for an
@@ -524,7 +533,10 @@ local function credit_loot_kills(ctx, step, out)
   for _, it in ipairs(parse_loot(step.tags and step.tags.lootitem)) do
     local need = it.n - ctx.world.player:item_count(it.id)
     if need > 0 then
-      local levels, elite = credit_kills(ctx, out, { kind = "item", ids = { it.id }, count = need })
+      -- An item a quest in the log makes pays no kills, like one with no dropper;
+      -- apply_item_tag still adds it.
+      local levels, elite = credit_kills(ctx, out,
+        { kind = "item", ids = { it.id }, count = need, made_by = made_by_in_log(ctx.world.log, it.id) })
       out.levels = out.levels + levels
       out.elite = out.elite or elite
     end

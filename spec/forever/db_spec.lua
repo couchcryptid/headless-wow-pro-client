@@ -164,6 +164,42 @@ describe("forever db without the item-spell tables", function()
   end)
 end)
 
+describe("forever db with a broken table file", function()
+  local dir
+  before_each(function() dir = copy_without_item_spells() end)
+  after_each(function() os.execute("rm -rf '" .. dir .. "'") end)
+
+  local function write(name, text)
+    local f = assert(io.open(dir .. "/" .. name .. ".json", "wb"))
+    f:write(text)
+    f:close()
+  end
+
+  it("treats an item-spell table that is not table JSON as missing", function()
+    local lfs = require("lfs")
+    for name in pairs(ITEM_SPELL) do
+      local src = assert(io.open(FIX .. "/" .. name .. ".json", "rb"))
+      write(name, src:read("*a"))
+      src:close()
+    end
+    assert(lfs.attributes(dir .. "/SpellEffect.json", "mode"))
+    write("SpellEffect", "{ not json")
+    local d = assert(db.open(dir))
+    assert.same({ "SpellEffect" }, d.missing)
+    assert.same({}, d:created_by(5202))
+    local cat = catalog.load({ catalog = { questie_source = dofile("spec/fixtures/catalog/questie_source.lua"),
+      forever_dir = dir }, class = "WARRIOR", faction = "Alliance" })
+    assert.are.equal("item-spell tables missing: run hwc update", cat.sources.forever.note)
+  end)
+
+  it("still fails the open for one of the original tables", function()
+    write("AreaTable", "{ not json")
+    local d, err = db.open(dir)
+    assert.is_nil(d)
+    assert.matches("AreaTable.json is not valid JSON", err, 1, true)
+  end)
+end)
+
 describe("catalog forever", function()
   local function cfg(over)
     local c = { questie_source = dofile("spec/fixtures/catalog/questie_source.lua") }

@@ -329,6 +329,21 @@ describe("actions.perform: C/K", function()
       assert.is_true(o.levels > 0) -- same 2 pelts as the item-objective spec below: enough to ding
     end)
 
+    -- 92109 hands over 5201, whose spell makes 5202; 5202's record still lists Raiders.
+    it("pays no drop kills for an item a quest in the log makes with its own item", function()
+      local ctx, E, w = setup()
+      actions.perform(ctx, step("A", { 92109 }))
+      E.fired = {}
+      local xp, level = w.player.xp, w.player.level
+      local o = actions.perform(ctx, step("K", {}, { lootitem = { [5202] = 1 } }))
+      assert.is_nil(o.kills)
+      assert.are.equal(0, o.levels)
+      assert.are.same({ xp, level }, { w.player.xp, w.player.level })
+      assert.are.equal(1, w.player:item_count(5202))
+      -- 92109 counts 5202, so its log moves with the bags.
+      assert.are.same({ "BAG_UPDATE", "QUEST_LOG_UPDATE" }, names(E))
+    end)
+
     it("credits kills only for the items still short", function()
       local ctx, E, w = setup()
       w.player:add_item(5001, 2)

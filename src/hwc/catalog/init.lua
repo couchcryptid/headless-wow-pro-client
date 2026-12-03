@@ -696,24 +696,34 @@ function Catalog:npc(id)
 end
 
 -- The counts file's drops win over QuestieDB's for the same mob and add the ones it lacks.
--- A mob with no Catalog:npc is left out (hwc needs its level) and noted. Sorted by mob.
+-- The droppers keep their order (item_kills takes the first of equal droppers): a filed
+-- mob replaces its first entry in place and its later duplicates go; mobs the list lacks
+-- are appended in npc order. A mob with no Catalog:npc is left out (hwc needs its level)
+-- and noted.
 function Catalog:_merge_file_drops(drops, filed, notes)
-  local by_npc, order = {}, {}
-  for _, d in ipairs(drops) do
-    by_npc[d.npc] = d
-    order[#order + 1] = d.npc
-  end
+  local filed_by, added = {}, {}
   for _, d in ipairs(filed.drops) do
     if self:npc(d.npc) then
-      if not by_npc[d.npc] then order[#order + 1] = d.npc end
-      by_npc[d.npc] = { npc = d.npc, rate = d.rate, stack = d.stack, from = "counts file" }
+      filed_by[d.npc] = { npc = d.npc, rate = d.rate, stack = d.stack, from = "counts file" }
     else
       notes[#notes + 1] = "counts file: npc " .. d.npc .. " is not in the catalog"
     end
   end
-  table.sort(order)
-  local merged = {}
-  for _, npc in ipairs(order) do merged[#merged + 1] = by_npc[npc] end
+  local merged, placed = {}, {}
+  for _, d in ipairs(drops) do
+    local f = filed_by[d.npc]
+    if not f then
+      merged[#merged + 1] = d
+    elseif not placed[d.npc] then
+      merged[#merged + 1] = f
+      placed[d.npc] = true
+    end
+  end
+  for npc in pairs(filed_by) do
+    if not placed[npc] then added[#added + 1] = npc end
+  end
+  table.sort(added)
+  for _, npc in ipairs(added) do merged[#merged + 1] = filed_by[npc] end
   return merged
 end
 

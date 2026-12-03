@@ -126,6 +126,16 @@ describe("catalog (fixtures)", function()
       local d = cat:item(5102).drops
       assert.same({ npc = 2104, rate = 0.25, from = "counts file" }, d[#d])
     end)
+    it("keeps the record's dropper order, appending the file's new mobs", function()
+      assert.same({ { npc = 2102 }, { npc = 2103 }, { npc = 2101 }, { npc = 2104, rate = 0.25, from = "counts file" } },
+        cat:item(5102).drops)
+    end)
+    it("replaces a listed mob in place, drops its duplicates and appends new mobs by id", function()
+      local merged = cat:_merge_file_drops({ { npc = 2102 }, { npc = 2101 }, { npc = 2102, rate = 0.1 } },
+        { drops = { { npc = 2104, rate = 0.25 }, { npc = 2102, rate = 0.5 }, { npc = 2103, rate = 0.3 } } }, {})
+      assert.same({ { npc = 2102, rate = 0.5, from = "counts file" }, { npc = 2101 },
+        { npc = 2103, rate = 0.3, from = "counts file" }, { npc = 2104, rate = 0.25, from = "counts file" } }, merged)
+    end)
     it("leaves out and notes a mob the catalog does not know", function()
       assert.same({ "counts file: npc 9999 is not in the catalog" }, cat:item(5103).notes)
     end)
@@ -473,9 +483,8 @@ describe("catalog (fixtures)", function()
         cat:item(5107).notes)
     end)
     it("keeps the record's order when the item has no drop table", function()
-      -- No counts file: the fixture's names 5102.
-      local c = catalog.load(fixture_cfg { counts = FIX .. "/nope.json" })
-      assert.are.same({ { npc = 2102 }, { npc = 2103 }, { npc = 2101 } }, c:item(5102).drops)
+      local d = cat:item(5102).drops   -- the counts file appends 2104 after these
+      assert.are.same({ { npc = 2102 }, { npc = 2103 }, { npc = 2101 } }, { d[1], d[2], d[3] })
     end)
     it("has no droppers for an item picked up from an object, whatever the drop table says", function()
       local i = cat:item(5105)
