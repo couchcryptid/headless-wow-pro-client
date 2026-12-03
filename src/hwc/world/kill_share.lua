@@ -184,9 +184,10 @@ end
 -- accepted meanwhile is credited from them (the character was standing there killing).
 -- us_index is the guide index of the row's unsticky line. spent[npc][item] counts the
 -- kills already spent on an item (the row's own kills made for it, or shared into its
--- tally), so an accept is credited only from the rest.
+-- tally), so an accept is credited only from the rest. dropped[qid][npc] is how many
+-- kills of npc the record held when qid was abandoned (see dropped).
 function KillShare:begin_record(us_index)
-  self.open = { us_index = us_index, kills = {}, spent = {} }
+  self.open = { us_index = us_index, kills = {}, spent = {}, dropped = {} }
 end
 
 -- Stops adding kills; a record with no kills is discarded.
@@ -208,10 +209,24 @@ function KillShare:close_all()
   self.records = {}
 end
 
+-- Called when qid is abandoned: taking it again starts it over (the owner's rule), so
+-- every record, recording or not, marks the kills it holds now and credits a later
+-- accept of qid only with kills beyond that mark.
+function KillShare:dropped(qid)
+  local function mark(r)
+    local at = {}
+    for npc, n in pairs(r.kills) do at[npc] = n end
+    r.dropped[qid] = at
+  end
+  for _, r in ipairs(self.records) do mark(r) end
+  if self.open then mark(self.open) end
+end
+
 -- Shares each open record's kills, mob by mob in ascending id, with the objectives of
 -- qid only: a kill objective takes them all, an item objective the kills not yet spent
--- on its item, into its room alone. Entries for the same objective are summed; kills is
--- everything offered to it.
+-- on its item, into its room alone. Kills made before qid was abandoned are not
+-- offered (dropped). Entries for the same objective are summed; kills is everything
+-- offered to it.
 function KillShare:on_accept(qid)
   local w = self.world
   local log = w.log
@@ -223,18 +238,21 @@ function KillShare:on_accept(qid)
     local npcs = {}
     for npc in pairs(r.kills) do npcs[#npcs + 1] = npc end
     table.sort(npcs)
+    local mark = r.dropped[qid] or {}
     for _, npc in ipairs(npcs) do
-      local n = r.kills[npc]
+      local n = r.kills[npc] - (mark[npc] or 0)
       for index, obj in ipairs(e.quest.objectives or {}) do
         local item = kill_item(obj)
         if obj.kind == "npc" then
-          if kills.objective_kills(w.catalog, obj, e.quest) and has_id(obj.ids, npc) then
+          if n > 0 and kills.objective_kills(w.catalog, obj, e.quest) and has_id(obj.ids, npc) then
             offered[index] = (offered[index] or 0) + n
             progress_kills(log, qid, index, n, shared)
           end
         elseif item then
           local listed, rate, stack = kills.dropper_rate(w.catalog, item, npc)
-          local left = n - spent(r, npc, item)
+          -- Which kills were spent is not kept, only how many: past a mark, at most
+          -- the kills since it are left.
+          local left = math.min(n, r.kills[npc] - spent(r, npc, item))
           if listed and left > 0 then
             offered[index] = (offered[index] or 0) + left
             local added, used = convert(self, item, rate, stack, left, obj.count - log:have(qid, index))

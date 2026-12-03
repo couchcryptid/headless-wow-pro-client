@@ -251,11 +251,17 @@ function QuestLog:record_abstracted_turnin(qid)
 end
 
 -- Leaves the bags alone (Ruling Z: as the client does; the server may take a
--- source item back, which is not modelled). The driver never abandons.
+-- source item back, which is not modelled). The driver never abandons. Taking the
+-- quest again starts it over: accept zeroes its progress, and no kill made before
+-- now counts for it (kill_share:dropped).
 function QuestLog:abandon(qid)
   if not self.entries_by_id[qid] then return false end
   remove(self, qid)
-  if self.world.kill_share then self.world.kill_share:forget() end
+  local ks = self.world.kill_share
+  if ks then
+    ks:dropped(qid)
+    ks:forget()
+  end
   self:_record("quest_abandon", { id = qid })
   return true
 end
