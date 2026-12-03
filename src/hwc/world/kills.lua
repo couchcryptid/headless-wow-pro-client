@@ -45,6 +45,51 @@ local function result(npc, count)
   return { npc_id = npc.id, level = kills.mob_level(npc), elite = is_elite(npc), count = count }
 end
 
+-- Kills for `items` items. A stack drop gives several items at once, so it takes
+-- fewer drops; with no rate the old 3-kills-an-item guess stays, whatever the stack.
+function kills.cost(rate, items, stack)
+  if items <= 0 then return 0 end
+  if not rate or rate <= 0 then return items * 3 end
+  return kills.for_drop(rate, math.ceil(items / (stack or 1)))
+end
+
+-- The inverse of cost: items that n kills are enough for, and the kills they use.
+function kills.items_from(rate, n, stack)
+  if not rate or rate <= 0 then
+    local items = math.floor(n / 3)
+    return items, items * 3
+  end
+  local d = 0
+  while kills.for_drop(rate, d + 1) <= n do d = d + 1 end
+  if d == 0 then return 0, 0 end
+  return math.floor(d * (stack or 1)), kills.for_drop(rate, d)
+end
+
+local function entry_score(d) return (d.rate or 0) * (d.stack or 1) end
+
+-- Whether the item lists the mob, and the rate it drops at: 1 for a named elite, else
+-- the listed entry with the best rate * stack. Also that entry's stack and `from`.
+-- A mob the item does not list gives just false.
+function kills.dropper_rate(catalog, item_id, npc_id)
+  local item = catalog:item(item_id)
+  local best, first
+  for _, d in ipairs(item and item.drops or {}) do
+    if d.npc == npc_id then
+      first = first or d
+      if (d.rate or 0) > 0 and (not best or entry_score(d) > entry_score(best)) then best = d end
+    end
+  end
+  if not first then return false end
+  local npc = catalog:npc(npc_id)
+  local e = best or first
+  local rate = best and best.rate or nil
+  if npc and is_elite(npc) then
+    local spawns = spawn_count(npc)
+    if spawns >= 1 and spawns <= 2 then rate = 1 end
+  end
+  return true, rate, e.stack or 1, e.from
+end
+
 local function item_kills(catalog, objective)
   local item = catalog:item(objective.ids and objective.ids[1])
   if not item then return nil end
@@ -54,18 +99,17 @@ local function item_kills(catalog, objective)
     local npc = catalog:npc(d.npc)
     if npc then
       local ordinary = (npc.rank == 1 or npc.rank == 2 or npc.rank == 4) and 0 or 1
-      local score_rate = d.rate or 0
+      local score_rate = entry_score(d)
       if not best or ordinary > best_score[1] or (ordinary == best_score[1] and score_rate > best_score[2]) then
-        best, best_score = { npc = npc, rate = d.rate }, { ordinary, score_rate }
+        best, best_score = npc, { ordinary, score_rate }
       end
     end
   end
   if not best then return nil end
-  local npc, rate = best.npc, best.rate
-  local spawns = spawn_count(npc)
-  if is_elite(npc) and spawns >= 1 and spawns <= 2 then rate = 1 end
-  if not rate or rate <= 0 then return result(npc, count * 3) end
-  return result(npc, kills.for_drop(rate, count))
+  local _, rate, stack, from = kills.dropper_rate(catalog, item.id or objective.ids[1], best.id)
+  local r = result(best, kills.cost(rate, count, stack))
+  r.rate, r.stack, r.rate_from = rate, stack, from
+  return r
 end
 
 -- Ruling AC: is an npc objective's NPC someone the player talks to rather than
