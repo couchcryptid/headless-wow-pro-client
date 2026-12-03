@@ -89,8 +89,7 @@ local decl = {
       .. "a run whose filters skip the start guide is raised to the first included guide's start level.",
     "--rank sets WoW-Pro's guide rank for the character, the setting a player changes with the\n"
       .. "rank slider; the addon hides each |RANK| step above it (a negative RANK shows at that rank only).\n"
-      .. "A rank other than "
-      .. DEFAULT_RANK .. " adds -R<N> to the file names.",
+      .. "A rank other than " .. DEFAULT_RANK .. " adds -R<N> to the file names.",
     "--enable-dungeons turns off WoW-Pro's Skip Dungeon Quests option (saved as EnableDungeons, where\n"
       .. "true means skip). hwc plays the dungeon steps like any other: no dungeon run, no instance XP.",
     "--professions takes at most two primary professions. Cooking can't be named:\n"
