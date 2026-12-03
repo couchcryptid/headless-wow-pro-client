@@ -189,8 +189,7 @@ describe("text.title and text.sentence (design spec §4.7)", function()
         local f = {}
         for k, v in pairs(base) do f[k] = v end
         f.pre_rank = pre_rank
-        local t, s = both(F(f))
-        return t, s
+        return both(F(f))
       end
       local t, s = sentence({ rank = 2, played = 1, file = "ek.lua", line = 348 })
       assert.equal('"Vyrin\'s Revenge" is never offered: its prerequisite is hidden by the guide rank', t)
