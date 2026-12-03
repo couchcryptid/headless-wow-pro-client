@@ -396,3 +396,28 @@ when those kills are made, so it shares them like any other. A row tagged
 If a turn-in of the row's quest comes up while the row is still open, the
 driver performs the row first, as the player would finish it there. The fixture
 Sunnyglade costs 91 kills (60 + 15 + 16), the figure approach 2 gave.
+
+For the same reason these no longer hold either: the non-goal "No change to
+when sticky rows are played"; "(chosen)" on approach 1, since approach 2's
+timing is what was built; and the open-record lines of "Events" (an accept that
+draws on an open record), "Run log" (`shared` from an accept's open records)
+and "Where the code goes" (`kill_share.lua` holding open records).
+
+Review of this timing (2026-12-03) added two rules:
+
+- **Exact pairing.** A row is paired with a `US` step only as WoW-Pro pairs
+  them (`StickyPairMatches` and `FindPairedStickyStep`,
+  `WoWPro_Broker.lua:979-1019`): the `US` step's raw QID (when it has one),
+  step text, `QO` and `L` equal the row's, and the row is the first sticky row
+  that matches that step. hwc had paired by action and quest ids alone, so it
+  deferred rows whose real `US` step does not exist or is for another
+  objective (25_30_Alliance.lua:37 `QO|2` with :41 `QO|4`), and that objective
+  was never paid. A row with no exact `US` step is performed at its `S` line,
+  as before this work; there is no looser fallback.
+- **Safety net.** A deferred row keeps its `US` index. If the run is past it
+  and the row is still shown and not completed (the `US` step was passed
+  without closing it), the row is performed then. When the run leaves the
+  guide (`Driver:close`), a row still open is performed first if the engine
+  still has the guide loaded; otherwise it is recorded as the harness notice
+  `emulation-gap` with reason `sticky-row-unpaid` (guide, line, quest), so the
+  loss is never silent and is not blamed on the guide.

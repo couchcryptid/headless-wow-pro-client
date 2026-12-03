@@ -648,7 +648,6 @@ its drops. hwc does the same (`src/hwc/world/kill_share.lua`):
   once, up to the most any of those quests still lacks, and every quest that
   wants the item counts them there. Each one that lacked some gets a `shared`
   entry with the items added.
-- Kept kills for an item are dropped when no quest in the log wants it.
 
 #### When a kill counts
 
@@ -667,9 +666,18 @@ A kill counts only for the quests in the log when it is made:
   span. When the `US` step comes up, it pays only what the quest still lacks,
   after the kills other steps made in the span were shared with it. A quest
   accepted inside the span shares those kills, since it is in the log when they
-  are made. A row tagged `S!US`, or one with no later `US` line, is performed
-  at its `S` line. If the quest's turn-in comes up while its row is still open,
-  the row is performed first, as the player would finish it there.
+  are made.
+- A row is paired with its `US` line as WoW-Pro pairs them: same quest, step
+  text, `QO` and `L`. A row tagged `S!US`, or one with no such `US` line (one
+  for another objective does not count), is performed at its `S` line.
+- An open row is performed early when the player would finish it: when its
+  quest's turn-in comes up, or when the run is past its `US` line and the row
+  is still shown (the `US` step was passed without closing it). A row still
+  open when the run leaves its guide is performed then, if the guide is still
+  loaded; if the game has already moved to another guide it cannot be, and the
+  run records the harness notice `emulation-gap` (`sticky-row-unpaid`, keyed
+  `<gid>:<line>`): the row's objectives were never done, which is hwc's timing,
+  not a guide bug.
 
 What stays unshared:
 
@@ -727,6 +735,10 @@ then every other rule works, no item is known to be made, and the catalog's
 
 Known limits:
 
+- Inside a sticky row's span the character has none of that row's kill XP
+  yet: the row's kills are made at its `US` line. A level check (an `L` step
+  or `LVL` tag) or a level-gated accept inside the span reads low by up to that
+  XP, and a level grind there is longer than a real player's.
 - An `interact` or `event` objective pays no kill XP, even where you have to
   kill the target first. hwc under-counts XP there.
 - Drop rates come from QuestieDB's Classic drop table and are unverified for
