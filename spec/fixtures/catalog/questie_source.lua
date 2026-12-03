@@ -116,7 +116,7 @@ local NPCS = {
 
 -- 4990 is listed last on purpose: quest_rewards must sort, not keep row order.
 local ITEMS = {
-  [5001] = { name = "Fixture Pelt", npcDrops = { 2003 } },
+  [5001] = { name = "Fixture Pelt", npcDrops = { 2001, 2003 } },
   [5002] = { name = "Fixture Fang", npcDrops = { 2001, 2002 } },
   [5003] = { name = "Fixture Fang" },
   [5004] = { name = "Fixture Keg", questRewards = { 179 } },
@@ -126,7 +126,13 @@ local ITEMS = {
   -- Shared kill credit specs: 5103 has rates (DROPS), 5101 and 5102 do not.
   [5101] = { name = "Fixture Charm", npcDrops = { 2102, 2103 } },
   [5102] = { name = "Fixture Bone", npcDrops = { 2102, 2103, 2101 } },
-  [5103] = { name = "Fixture Sigil" },
+  [5103] = { name = "Fixture Sigil", npcDrops = { 2102, 2103 } },
+  -- The record names the droppers; DROPS gives only their rates. 5104's table also lists a
+  -- mob the record does not; 5105 is picked up from an object, with a table dropper all the
+  -- same (3900 Pupellyverbos Port's shape); 5106 has a record dropper the table lacks.
+  [5104] = { name = "Fixture Gem", npcDrops = { 2101 } },
+  [5105] = { name = "Fixture Bottle", objectDrops = { 3001 } },
+  [5106] = { name = "Fixture Tusk", npcDrops = { 2103, 2101 }, vendors = { 2001 }, itemDrops = { 5004 } },
 }
 
 local OBJECTS = {
@@ -137,6 +143,9 @@ local OBJECTS = {
 local DROPS = {
   [5001] = { { npc = 2001, rate = 0.5 }, { npc = 2003, rate = 0.25 } },
   [5103] = { { npc = 2102, rate = 0.5 }, { npc = 2103, rate = 0.25 } },
+  [5104] = { { npc = 2101, rate = 0.5 }, { npc = 2102, rate = 0.25 } },
+  [5105] = { { npc = 2003, rate = 0.016923 } },
+  [5106] = { { npc = 2103, rate = 0.5 } },
 }
 
 -- QuestXP rows {level, xp}; 1006 is in no other table.

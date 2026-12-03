@@ -689,6 +689,51 @@ function Catalog:_merge_file_drops(drops, filed, notes)
   return merged
 end
 
+-- The other ways the Forever item record says an item is obtained, sorted; nil when none.
+local ITEM_SOURCES = { { "objectDrops", "object" }, { "vendors", "vendor" }, { "itemDrops", "container" } }
+local function item_sources(it)
+  local out = {}
+  for _, f in ipairs(ITEM_SOURCES) do
+    if type(it[f[1]]) == "table" and next(it[f[1]]) then out[#out + 1] = f[2] end
+  end
+  table.sort(out)
+  return #out > 0 and out or nil
+end
+
+-- The Forever item record's npcDrops are the droppers. QuestieDB's drop tables are
+-- Classic data (support/Forever/DropTables/classicItemDrops.lua) and name mobs Forever
+-- does not (3900 Pupellyverbos Port: bottles on the shore, a Classic Gammerita entry),
+-- so they give only the rates of droppers the record lists. With no table the record's
+-- order stays (item_kills takes the first of equal droppers); with one, sorted by mob.
+local function record_drops(it, table_drops, notes)
+  local record = it.npcDrops or {}
+  if not table_drops then
+    local drops = {}
+    for _, npc in ipairs(record) do drops[#drops + 1] = { npc = npc } end
+    return drops
+  end
+  local listed = {}
+  for _, npc in ipairs(record) do listed[npc] = true end
+  local drops, seen, left_out = {}, {}, 0
+  for _, d in ipairs(table_drops) do
+    if listed[d.npc] then
+      drops[#drops + 1] = d
+      seen[d.npc] = true
+    else
+      left_out = left_out + 1
+    end
+  end
+  for npc in pairs(listed) do
+    if not seen[npc] then drops[#drops + 1] = { npc = npc } end
+  end
+  -- Source:drops gives one entry a mob, so each mob appears once here.
+  table.sort(drops, function(a, b) return a.npc < b.npc end)
+  if left_out > 0 then
+    notes[#notes + 1] = left_out .. " Classic drop-table droppers not in the Forever item record were left out"
+  end
+  return drops
+end
+
 function Catalog:item(id)
   id = tonumber(id)
   if not id then return nil end
@@ -697,16 +742,11 @@ function Catalog:item(id)
     if not it then
       self._items[id] = false
     else
-      -- QuestieDB drop tables give rates; without them, npcDrops gives droppers only.
-      local drops = self.questie.drops and self.questie:drops(id)
-      if not drops then
-        drops = {}
-        for _, npc in ipairs(it.npcDrops or {}) do drops[#drops + 1] = { npc = npc } end
-      end
       local notes = {}
+      local drops = record_drops(it, self.questie.drops and self.questie:drops(id), notes)
       local filed = self.item_rates[tostring(id)]
       if filed then drops = self:_merge_file_drops(drops, filed, notes) end
-      self._items[id] = { id = id, name = it.name, drops = drops, notes = notes }
+      self._items[id] = { id = id, name = it.name, drops = drops, notes = notes, sources = item_sources(it) }
     end
   end
   return self._items[id] or nil
