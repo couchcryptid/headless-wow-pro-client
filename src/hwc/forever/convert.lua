@@ -11,6 +11,14 @@ M.TABLES = {
     keep = { "UiMapID", "MapID", "AreaID", "Region_0", "Region_1", "Region_3", "Region_4" } },
   { name = "AreaTable", keep = { "ID", "AreaName_lang", "ParentAreaID", "ContinentID" } },
   { name = "WMOAreaTable", keep = { "AreaName_lang", "AreaTableID" } },
+  -- Item-spell tables: an item's effect casts a spell; a SpellEffect with Effect 24
+  -- ("create item") makes EffectItemType. Only those rows are kept: the table is large
+  -- and nothing else in it is read. `optional`: a build installed before these were
+  -- added lacks them; db.open still opens it, install.verify does not pass it.
+  { name = "ItemXItemEffect", keep = { "ItemEffectID", "ItemID" }, optional = true },
+  { name = "ItemEffect", keep = { "ID", "SpellID" }, optional = true },
+  { name = "SpellEffect", keep = { "SpellID", "Effect", "EffectItemType" }, optional = true,
+    where = function(r) return r.Effect == 24 and r.EffectItemType ~= 0 end },
 }
 
 local function find_table(name)
@@ -37,7 +45,7 @@ function M.table(name, text)
   end
   local rows = {}
   for n, raw in ipairs(parsed.rows) do
-    local row = {}
+    local row, rec = {}, {}
     for i, col in ipairs(spec.keep) do
       local cell = raw[index[col]]
       if cell == nil then
@@ -52,8 +60,9 @@ function M.table(name, text)
         end
         row[i] = v
       end
+      rec[col] = row[i]
     end
-    rows[n] = row
+    if not spec.where or spec.where(rec) then rows[#rows + 1] = row end
   end
   return { columns = spec.keep, rows = rows }
 end

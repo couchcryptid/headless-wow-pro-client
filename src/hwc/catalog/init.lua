@@ -161,6 +161,11 @@ function Catalog.load(cfg)
   if db then
     self.forever = db
     self.sources.forever = { path = db.dir or c.forever_dir, present = true, build = db.build }
+    -- A build installed before the item-spell tables: everything else works, but no
+    -- objective item is known to be made by the quest's own item.
+    if db.missing and #db.missing > 0 then
+      self.sources.forever.note = "item-spell tables missing: run hwc update"
+    end
   else
     self.sources.forever = { path = c.forever_dir, present = false, reason = freason }
   end

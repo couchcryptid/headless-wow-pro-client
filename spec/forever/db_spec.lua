@@ -95,6 +95,75 @@ describe("forever db map_yards", function()
   end)
 end)
 
+-- The item-spell tables: an item's effect casts a spell whose effect creates an item.
+describe("forever db created_by", function()
+  local d = assert(db.open(FIX))
+
+  it("lists the items whose spell creates an item", function()
+    assert.same({ 5201 }, d:created_by(5202))
+  end)
+
+  it("lists several creators in id order", function()
+    assert.same({ 5206, 5207 }, d:created_by(5205))
+  end)
+
+  it("is empty for an item nothing creates", function()
+    assert.same({}, d:created_by(5103))
+    assert.same({}, d:created_by(5201))
+  end)
+end)
+
+-- A build installed before the item-spell tables were added has none of their files.
+local ITEM_SPELL = { ItemXItemEffect = true, ItemEffect = true, SpellEffect = true }
+
+local function copy_without_item_spells()
+  local lfs = require("lfs")
+  local dir = os.tmpname()
+  os.remove(dir)
+  assert(lfs.mkdir(dir))
+  for name in lfs.dir(FIX) do
+    local base = name:match("^(.-)%.json$")
+    if lfs.attributes(FIX .. "/" .. name, "mode") == "file" and not ITEM_SPELL[base] then
+      local src = assert(io.open(FIX .. "/" .. name, "rb"))
+      local dst = assert(io.open(dir .. "/" .. name, "wb"))
+      dst:write(src:read("*a"))
+      src:close()
+      dst:close()
+    end
+  end
+  return dir
+end
+
+describe("forever db without the item-spell tables", function()
+  local dir
+  before_each(function() dir = copy_without_item_spells() end)
+  after_each(function() os.execute("rm -rf '" .. dir .. "'") end)
+
+  it("still opens and answers the other queries", function()
+    local d = assert(db.open(dir))
+    assert.are.equal("1.60.1.70959", d.build)
+    assert.are.equal(1432, d:node("Thelsamar, Loch Modan").map_id)
+    assert.are.equal(1415, d:continent_of(1453))
+    assert.is_true(d:is_area_name("Loch Modan"))
+    assert.same({}, d:created_by(5202))
+  end)
+
+  it("names the missing tables", function()
+    assert.same({ "ItemXItemEffect", "ItemEffect", "SpellEffect" }, assert(db.open(dir)).missing)
+    assert.same({}, assert(db.open(FIX)).missing)
+  end)
+
+  it("gives the catalog's forever source a note to run hwc update", function()
+    local cat = catalog.load({ catalog = { questie_source = dofile("spec/fixtures/catalog/questie_source.lua"),
+      forever_dir = dir }, class = "WARRIOR", faction = "Alliance" })
+    assert.is_true(cat.sources.forever.present)
+    assert.are.equal("item-spell tables missing: run hwc update", cat.sources.forever.note)
+    local full = catalog.load({ catalog = { questie_source = dofile("spec/fixtures/catalog/questie_source.lua"),
+      forever_dir = FIX }, class = "WARRIOR", faction = "Alliance" })
+    assert.is_nil(full.sources.forever.note)
+  end)
+end)
+
 describe("catalog forever", function()
   local function cfg(over)
     local c = { questie_source = dofile("spec/fixtures/catalog/questie_source.lua") }

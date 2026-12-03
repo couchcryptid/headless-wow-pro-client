@@ -158,6 +158,18 @@ describe("forever install", function()
     assert.truthy(err:find("AreaTable.json is missing", 1, true))
   end)
 
+  -- A build installed before the item-spell tables existed lacks their JSON.
+  it("re-installs a build whose dir lacks an item-spell table", function()
+    assert(install.sync(root, {}, fake_deps()))
+    local dir = home.dir(root, "1.16.1.64321")
+    os.remove(dir .. "/SpellEffect.json")
+    assert.is_nil(install.verify(dir))
+    local res = assert(install.sync(root, {}, fake_deps()))
+    assert.is_false(res.already)
+    assert.is_true(install.verify(dir))
+    assert.is_true(exists(dir .. "/SpellEffect.json"))
+  end)
+
   it("init is already when active verifies, else syncs", function()
     local res = assert(install.init(root, fake_deps()))
     assert.is_false(res.already)
