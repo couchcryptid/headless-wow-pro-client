@@ -181,6 +181,7 @@ hwc run --race Dwarf --class WARRIOR --professions herbalism,alchemy       # wit
 hwc run --race Dwarf --class WARRIOR --exclude "*" --include "*Dun_Morogh*" --date 2026-11-12
 hwc run --race Dwarf --class WARRIOR --starting-level 8 --exclude "*" --include "*Eastern_Kingdom*"
 hwc run --race Dwarf --class WARRIOR --enable-dungeons                     # take the guide's dungeon quests
+hwc run --race Human --class WARRIOR --rank 3                              # play the rank-3 route
 ```
 
 `hwc run` plays one character through the guide chain with the real engine
@@ -189,7 +190,7 @@ given) and writes its findings. `--race` and `--class` are required and
 case-insensitive; `hwc list` shows the valid ones. It exits 0 once the findings
 are written, whatever they contain, 1 on a harness failure and 2 on a usage
 error (a missing `--race` or `--class`, a race not in the table above, a class
-the race can't play in Forever, or a bad `--professions` or `--starting-level`).
+the race can't play in Forever, or a bad `--professions`, `--starting-level` or `--rank`).
 
 To play every class of a race, loop over `hwc list`:
 
@@ -215,6 +216,23 @@ at a given level, including under-levelled.
   jumped guides, so prerequisite and turn-in findings in the first guides may
   come from that. When N is above 1 the report's "About this run" section
   says so.
+
+### Guide rank
+
+`--rank N` (1, 2 or 3, default 2) sets WoW-Pro's guide rank for the character.
+It is the setting a player changes with the rank slider, and it changes the
+route: the engine skips every step whose `|RANK|` is above it, and a step with
+a negative rank shows only at exactly that rank (`WoWPro_Broker.lua:3594`).
+hwc saves it where the slider does (`WoWProCharDB.Rank[1]`), so the addon's own
+`WoWPro.GuideRank` picks it up. Without the flag nothing is saved and the addon
+uses its default of 2.
+
+The report's "About this run" section names the rank played. To check a guide
+at every rank, run it three times:
+
+```sh
+for r in 1 2 3; do hwc run --race Human --class WARRIOR --rank "$r"; done
+```
 
 ### Dungeon quests
 
@@ -286,10 +304,11 @@ adds progress detail.
 
 Files go under `--out DIR` (default `~/.hwc/findings`, created if missing, so
 runs never write into the WoW-Pro folder). The stem is
-`<date>-<Race>-<CLASS>[-<professions>][-L<N>][-filtered]-<hash>`, e.g.
+`<date>-<Race>-<CLASS>[-<professions>][-L<N>][-R<N>][-filtered]-<hash>`, e.g.
 `2026-11-18-Dwarf-WARRIOR-herbalism-skinning-3f9a2c17`, or
 `2026-11-18-Dwarf-WARRIOR-3f9a2c17` with no professions. A `--starting-level`
-other than 1 adds `-L<N>` (`2026-11-18-Dwarf-WARRIOR-L20-3f9a2c17`). With any
+other than 1 adds `-L<N>` (`2026-11-18-Dwarf-WARRIOR-L20-3f9a2c17`), and a
+`--rank` other than 2 adds `-R<N>` after it. With any
 filter given the stem gains `-filtered`.
 
 - `DIR/<stem>.html`: the findings report, one self-contained page with the

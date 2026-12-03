@@ -21,8 +21,12 @@ and checked.
   (`WoWPro.lua:527`), so a saved one survives.
 - The run already records the rank: `Engine:rank()` → `RunLog.rank` → the
   report's "Guide rank: N" note (`findings/report.lua` `rank_note`).
-- The leveling guides carry 5,691 `|RANK|2|` steps, 1,196 `|RANK|3|`, 410
-  `|RANK|1|` and 49 negative-rank steps.
+- The Forever leveling guides carry 43 `|RANK|2|` steps, 37 `|RANK|3|` and one
+  `|RANK|-3|` (shown at rank 3 only); none is rank 1. So rank 3 adds up to 38
+  steps and rank 1 hides 43. (Across every flavor in `WoWPro_Leveling` the
+  counts are 5,691 / 1,196 / 410 / 49; an earlier draft quoted those.) A step
+  whose rank is above the setting is skipped; a negative rank shows only at
+  exactly that rank (`WoWPro_Broker.lua:3594-3610`).
 
 ## Goals
 
