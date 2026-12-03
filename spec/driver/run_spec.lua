@@ -2363,6 +2363,22 @@ describe("driver.run: sticky rows and shared kills (40_44_Riverglades 180-196)",
       assert.same({}, signals(log, "emulation-gap"))
     end)
 
+    -- WoW-Pro clears a loot-backed C row's completion once its loot leaves the bags
+    -- (WoWPro_Broker.lua:1987-1993), as at the turn-in: the row was still paid at its US step.
+    it("counts a row as paid once its US step closed it, even if the engine clears it later", function()
+      local log = drive_real(one_guide({
+        { action = "A", name = "Saving", qids = { 92101 } },
+        { action = "C", name = "Saving", qids = { 92101 }, sticky = true, tags = S, after = 1 },
+        { action = "R", name = "walk" },
+        { action = "C", name = "Saving", qids = { 92101 }, tags = US },
+        { action = "T", name = "Saving", qids = { 92101 } },
+        { action = "R", name = "walk on" },
+      }), { G1 = { { complete = { 1 } }, nil, { complete = { 3 } }, { complete = { 2, 4 } },
+        { complete = { 5 }, uncomplete = { 2 } }, { complete = { 6 } } } })
+      assert.same({}, sticky_snaps(log))
+      assert.same({}, signals(log, "emulation-gap"))
+    end)
+
     it("is a sticky-row-unpaid notice when the engine has already left its guide", function()
       -- The walk's settle loads G2 itself: G1's row can no longer be played.
       local log = drive_real(two_guides(),

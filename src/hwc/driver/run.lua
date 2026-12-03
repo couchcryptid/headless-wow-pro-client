@@ -1020,7 +1020,12 @@ function Driver:iterate()
   -- so it stays open, unperformed: the US step, performed as the current step, makes its
   -- kills. A kill counts only for quests in the log when it is made, so making them at
   -- the S line would keep them from every quest taken inside the span.
-  -- info.open_rows maps each deferred row to its US index.
+  -- info.open_rows maps each deferred row to its US index. A row the engine has completed
+  -- is paid and leaves it at once: WoW-Pro clears a loot-backed C row's completion again
+  -- when its loot leaves the bags (WoWPro_Broker.lua:1987-1993, e.g. at the turn-in).
+  for i in pairs(info.open_rows) do
+    if E:completed(i) then info.open_rows[i] = nil end
+  end
   local sticky = self:sticky_row(rows, info)
   local us = sticky and self:unsticky_index(sticky)
   while us do
