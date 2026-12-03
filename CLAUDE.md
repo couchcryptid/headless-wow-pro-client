@@ -55,7 +55,7 @@ Do these in order every time, including for a one-line fix. Run them again on la
 | Path | Role |
 |---|---|
 | `src/hwc/driver/` | The play loop, step actions, travel, flights and arrival. |
-| `src/hwc/world/` | Simulated player, quest log, XP, kills, reputation and professions. |
+| `src/hwc/world/` | Simulated player, quest log, XP, kills, shared kill credit (`kill_share`), reputation and professions. |
 | `src/hwc/stubs/` | The faked WoW API, plus the HBD and TomTom stand-ins. |
 | `src/hwc/catalog/`, `questie/`, `forever/` | Quest data from QuestieDB and Forever client tables (wago). |
 | `src/hwc/findings/` | Signals → findings: grouping, text, HTML and diff. |
@@ -63,7 +63,7 @@ Do these in order every time, including for a one-line fix. Run them again on la
 
 **Active Entropy:**
 1. **`driver/run.lua` (≈1,100 lines).** The `Driver` loop has grown special cases: sticky rows, hidden-use turn-ins, arrival gaps, BUFF notices and the stuck watchdog. Each rule is documented inline, but changes interact; the existing "Review Focus" specs guard these interactions.
-2. **`driver/actions.lua` (≈900 lines).** It mixes action handlers, tag parsers (`L`, `QO`, coordinates and zones) and the tags any step can carry (`apply_item_tag`, LVL grinds, training). Whether a step is refused or still acted on (`no-qid` vs `refused`) decides which tag effects run.
+2. **`driver/actions.lua` (≈900 lines).** It mixes action handlers, tag parsers (`L`, `QO`, coordinates and zones) and the tags any step can carry (`apply_item_tag`, LVL grinds, training). Whether a step is refused or still acted on (`no-qid` vs `refused`) decides which tag effects run. `credit_objective` and `perform_accept` now also move other quests' progress (shared kills, `world/kill_share.lua`).
 3. **Data provenance.** Forever is not Classic. The XP table has one row verified for Forever (level 29). Objective counts have no machine source: text plus in-game captures only. Label facts taken from Classic as unverified.
 
 **Next Mechanical Step:** Design the simulated dungeon run (group clear, split elite XP, a dungeon's quests in one visit). It builds on `hwc run --enable-dungeons`, which only turns off WoW-Pro's Skip Dungeon Quests and plays dungeon steps like any other (`docs/superpowers/specs/2026-12-02-enable-dungeons-flag-design.md`).
