@@ -48,6 +48,9 @@ level 40.
 3. Sunnyglade costs 83 kills on a Riverglades-only run.
 4. The run log says how many kills each step made and what they shared, so the
    numbers above can be read from it.
+5. **Hand-checked drop rates.** The counts file can give an item's drop rate
+   and stack size per mob, so a Forever item QuestieDB has no rate for stops
+   using the 1-in-3 guess. (Added 2026-12-03 at Brendan's direction.)
 
 ## Non-goals
 
@@ -59,6 +62,9 @@ level 40.
   rule (ordinary mob first, then highest rate, then first listed).
 - No sharing for level grinds (`kills.grind_to*`): they kill generic mobs.
 - No report (HTML or text) change beyond what the run log carries.
+- Progressive loot (a drop rate that rises with quest progress) is not
+  modelled.
+- No change to the 90% rule for rated drops.
 - No kills for a quest-starting drop (`l Field Marshal's Log|AVAILABLE|…`).
 
 ## Anti-goals
@@ -148,6 +154,52 @@ kills are shared with the new quest's objectives exactly as above. A quest
 that was already in the log when the kills were made got them then, so nothing
 is counted twice.
 
+### Hand-checked drop rates (goal 5)
+
+The counts file gains an `items` section beside `quests`:
+
+```json
+"items": {
+  "266425": {
+    "source": "Wowhead Forever item page, read 2026-12-03: drops/kills as listed; stack 1-3 in equal thirds",
+    "drops": [
+      { "npc": 256798, "rate": 0.224,  "stack": 2 },
+      { "npc": 254560, "rate": 0.1725, "stack": 2 }
+    ]
+  }
+}
+```
+
+- `rate` is the chance of a drop per kill, above 0 and at most 1. `stack` is
+  the average number of items in a drop, at least 1, default 1.
+- A file entry replaces QuestieDB's rate for that item and mob, and adds the
+  mob as a dropper when QuestieDB does not list it. Droppers the file does not
+  name keep what QuestieDB says.
+- A malformed entry stops the load with an error naming the item, as a
+  malformed quest entry does. A mob the catalog does not know is noted on the
+  item and left out (hwc needs its level).
+- A quest with an item objective whose rates came from the file says so in its
+  `notes` ("item 266425 drop rates from the counts file (<source>)"), so
+  `hwc quest <id>` shows it. A step's `kills` entries in the run log carry the
+  `rate`, `stack` and `rate_from` they used.
+
+**Stack size in the kill rule.** With a rate, the kills for `n` items are
+`kills.for_drop(rate, ceil(n / stack))`: the existing 90% rule, applied to the
+drops needed. The other way round, `d` drops give `floor(d * stack)` items.
+With no rate the rule stays 3 kills an item. `item_kills` ranks rated droppers
+by `rate * stack`. A tally is keyed by rate and stack together.
+
+The 90% rule is kept for every rated item (Brendan's choice, 2026-12-03). It
+reads high for the two Sunnyglade items: about 100 kills shared, where the
+plain average is about 70 and Wowhead's rate is already a lower bound.
+Changing the rule would lower kills for every QuestieDB-rated drop and is a
+separate change.
+
+The two Sunnyglade items go into Brendan's local `local/catalog/counts.json`
+(not committed) with the Wowhead figures in "Unverified" below. The repository
+fixtures have no rate for their Sunnyglade stand-ins, so the 83-kill test
+stands.
+
 ### Events
 
 Shared progress changes the quest log and maybe the bags, so the step that
@@ -219,12 +271,20 @@ The builder may shape the module's functions as the tests need.
 
 - Quest items drop only while their quest is in the log: Classic behaviour,
   not checked in Forever for these items.
-- "3 kills give 1 item" is the old simulator's guess for an unknown rate. The
-  guide's own notes say about 1 in 5 (charms) and 1 in 6 (bones).
+- "3 kills give 1 item" is the old simulator's guess for an unknown rate.
+  QuestieDB's drop tables are Classic-only and hold no Forever item. A one-off
+  Wowhead check on 2026-12-03 (not a source hwc reads) gives, for the two
+  Sunnyglade items: a drop on 15–22% of recorded kills, 1 to 3 items a drop
+  in equal thirds, so 0.30–0.45 items a kill, or one item per 2.2–3.3 kills.
+  Those kills include players without the quest, so the rate while holding
+  it is higher. Both items are marked "progressive loot" (the rate rises with
+  quest progress). The guess is close for these two; the guide's notes
+  ("about 1 in 5", "about 125 kills") leave out the stack size.
 
 ## Documentation
 
 - README: the XP model section says kills are shared between quests in the
-  log, and what stays unshared.
+  log, and what stays unshared. "Objective counts" gains the `items` section.
+  `catalog/counts.example.json` gains an `items` example.
 - `CLAUDE.md`: module map row for `world/` and the Active Entropy note on
   `actions.lua`, if the new call sites change it.
