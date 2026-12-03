@@ -762,8 +762,8 @@ function Driver:snapshot(cur, why, rows, out)
 end
 
 -- The first shown sticky C/K row this guide has neither performed nor deferred to its
--- US step (info.sticky_done marks both): one with a quest
--- (QID or ACTIVE), or one with no quest but an L tag. The second kind is the
+-- US step (info.sticky_done marks both): one with a quest (QID or ACTIVE), or one with
+-- no quest but an L tag. The second kind is the
 -- AVAILABLE-gated loot of an item-started quest (Riverglades K Scaldaron|AVAILABLE|95935|
 -- L|271612 1|S!US|): the loot is the player's work, and it is what shows the accept
 -- after it. A questless sticky with no L tag has nothing to perform.
@@ -780,7 +780,7 @@ end
 
 -- The open row (Driver:iterate) the player finishes now, while the engine still shows it
 -- (its objectives not done): one whose quest the current step turns in, or one whose US
--- step the run has passed without it paying the row. Only a T step needs a row done
+-- step the run has passed without that step paying the row. Only a T step needs a row done
 -- first: today's guides have no other step inside a span that tests the row's quest.
 -- nil when there is none.
 function Driver:open_row_due(cur, rows, info)
