@@ -291,8 +291,8 @@ The builder may shape the module's functions as the tests need.
 
 ## Amendments (2026-12-03, after review)
 
-Review changed five points. The text above is kept as written; where it and
-this section disagree, this section holds.
+Review changed five points, and the owner's ruling a sixth. The text above is
+kept as written; where it and this section disagree, this section holds.
 
 **1. What counts as a kill objective.** The anti-goals say:
 
@@ -360,3 +360,39 @@ the same action and name but quest ids does not close it. And the check runs
 on every step the driver acts on (`close_through`), sticky rows included; a
 row's own record joins the closable records only when the row ends, so it is
 never closed by its own act.
+
+**6. A kill counts only for quests in the log when it is made.** The owner
+ruled (2026-12-03):
+
+> kill-collects should not be counted before quest item acquisition possible
+> or after turn in. kills should not be counted if a kill quest is dropped and
+> then re-picked up -- that's a start over
+
+> quests that exist in the log together, get kill counts together. If there's
+> a gap in kills from when curious trinkets is picked up and biting the hand,
+> then that gap should be allocated to the quests that are in the log at that
+> time with biting the hand accruing new ones once it's picked up.
+
+An open record hands a quest, at its accept, kills made before it was in the
+log, which the rule forbids. So goal 2, the "Open sticky rows" section and
+amendments 4 and 5 no longer hold: there are no records, and an accept shares
+nothing (it fires only what it fired before this work). The shared tally,
+`take` and `forget` stay, so kills banked toward an item are still dropped
+when the last quest wanting it leaves the log. A quest abandoned and taken
+again starts over: its kill objectives start from zero; its item objectives
+follow the bags, which an abandon leaves alone (questlog.lua, Ruling Z).
+
+With records gone, the sticky timing has to change instead (approach 2 under
+"Approaches"). The driver performed a sticky C/K row once at its `S` line, so
+every kill of the row came before any quest taken inside its span: at
+Sunnyglade, Biting the Hand would share nothing. Now a sticky row with a later
+`US` step (`Driver:unsticky_index`) is not performed at its `S` line. It stays
+shown and open, and its `US` step does its work when it comes up as the current
+step: the engine completes the row then (`WoWPro_Broker.lua:1831-1866`), and
+the step pays only what the quest still lacks, after the kills other steps made
+in the span were shared with it. A quest accepted inside the span is in the log
+when those kills are made, so it shares them like any other. A row tagged
+`S!US`, or one with no later `US` step, is performed at its `S` line as before.
+If a turn-in of the row's quest comes up while the row is still open, the
+driver performs the row first, as the player would finish it there. The fixture
+Sunnyglade costs 91 kills (60 + 15 + 16), the figure approach 2 gave.

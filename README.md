@@ -649,19 +649,32 @@ its drops. hwc does the same (`src/hwc/world/kill_share.lua`):
   wants the item counts them there. Each one that lacked some gets a `shared`
   entry with the items added.
 - Kept kills for an item are dropped when no quest in the log wants it.
-- A sticky row (`S` … `US`) keeps the kills it makes until its `US` line. A
-  quest accepted before that line is credited from them at the accept, except
-  kills already spent on its item: those the row itself made for it, and those
-  that already went into the item's count. Kills that dropped nothing because
-  every quest wanting the item was full still count at the accept. A row
-  tagged `S!US`, or one with no `US` line, keeps nothing. Kept kills end at the
-  `US` line, or when the run moves to another guide.
+
+#### When a kill counts
+
+A kill counts only for the quests in the log when it is made:
+
+- A quest accepted later gets nothing from it, at its accept or after.
+- Nothing is kept toward an item that no quest in the log wants.
+- Kept kills for an item are gone when the last quest that wants the item
+  leaves the log (turned in or abandoned).
+- A quest dropped and accepted again starts over: its kill objectives start
+  from zero. Its item objectives follow the bags, and abandoning a quest leaves
+  the bags alone (as the client does), so items already looted still count.
+- A sticky row's kills are made at its `US` line. A row with a later `US` line
+  stays open through its span and is not performed at its `S` line: in game the
+  row opens there and closes at the `US` line, and the player kills through the
+  span. When the `US` step comes up, it pays only what the quest still lacks,
+  after the kills other steps made in the span were shared with it. A quest
+  accepted inside the span shares those kills, since it is in the log when they
+  are made. A row tagged `S!US`, or one with no later `US` line, is performed
+  at its `S` line. If the quest's turn-in comes up while its row is still open,
+  the row is performed first, as the player would finish it there.
 
 What stays unshared:
 
-- Quests never in the log together, outside a sticky row's span. A guide that
-  has you accept a quest after its grind still pays for the kills twice, as a
-  player would.
+- Quests never in the log together. A guide that has you accept a quest after
+  its grind still pays for the kills twice, as a player would.
 - Level grinds (`kills.grind_to`): they kill generic mobs.
 - Talk-to objectives: an NPC you talk to is never credited by a kill.
 - Objectives that are not kills (see
@@ -679,13 +692,11 @@ Two facts behind this are unverified:
 
 The run log shows both sides. Each step's `outcome` has `kills`, the kills it
 paid XP for (`{ npc, count }`, plus `rate`, `stack` and `rate_from` for a drop
-with a known rate), and `shared`, what those kills, or an accept's sticky-row
-kills, gave other objectives (`{ qid, index, kills, progress }` for a kill
-objective, `items` instead of `progress` for an item objective). Either is
-absent when empty. On a kill step, `shared[].kills` is that step's batch of
-kills; on an accept, it is the total the open sticky rows offered that
-objective (for an item, the kills not already spent on it). An off-guide `U` step's entry in `offguide` carries the same two
-fields.
+with a known rate), and `shared`, what those kills gave other objectives
+(`{ qid, index, kills, progress }` for a kill objective, `items` instead of
+`progress` for an item objective). Either is absent when empty.
+`shared[].kills` is that step's batch of kills. An off-guide `U` step's entry
+in `offguide` carries the same two fields.
 
 ### What counts as a kill
 
@@ -723,8 +734,7 @@ Known limits:
 - An `L` tag on a step with no quest pays drop kills for its item when no quest
   in the log wants the item, or when at least one quest in the log wants it as
   a kill drop (by the rules above). It pays none when every quest in the log
-  that wants the item gets it some other way. When it pays, it pays the kills
-  for the items still short, whether or not the item really drops for you.
+  that wants the item gets it some other way.
 
 ### Reputation
 
