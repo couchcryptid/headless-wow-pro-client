@@ -62,7 +62,7 @@ Do these in order every time, including for a one-line fix. Run them again on la
 | `src/hwc/sandbox.lua`, `boot.lua`, `toc.lua` | Loading the real addon from a checkout. |
 
 **Active Entropy:**
-1. **`driver/run.lua` (≈1,200 lines).** The `Driver` loop has grown special cases: sticky rows, hidden-use turn-ins, arrival gaps, BUFF notices and the stuck watchdog. A sticky C/K row with a later US line is not played at its S line: it stays open, and its US step pays what is still missing (`Driver:unsticky_index`, `Driver:open_row_due` for a turn-in inside the span). Each rule is documented inline, but changes interact; the existing "Review Focus" specs guard these interactions.
+1. **`driver/run.lua` (≈1,200 lines).** The `Driver` loop has grown special cases: sticky rows, hidden-use turn-ins, arrival gaps, BUFF notices and the stuck watchdog. A sticky C/K row with a later US line is not played at its S line: it stays open, and its US step pays what is still missing. Rows are paired with their US step as WoW-Pro's `StickyPairMatches` pairs them (`Driver:unsticky_index`); `Driver:open_row_due` plays an open row before its quest's turn-in or once its US line is passed, and `finish_open_rows` reports a row left unpaid as a `sticky-row-unpaid` notice. Each rule is documented inline, but changes interact; the existing "Review Focus" specs guard these interactions.
 2. **`driver/actions.lua` (≈1,000 lines).** It mixes action handlers, tag parsers (`L`, `QO`, coordinates and zones) and the tags any step can carry (`apply_item_tag`, LVL grinds, training). Whether a step is refused or still acted on (`no-qid` vs `refused`) decides which tag effects run. `credit_objective` now also moves other quests' progress (shared kills, `world/kill_share.lua`): a kill counts for every quest in the log when it is made, never for one accepted later.
 3. **Data provenance.** Forever is not Classic. The XP table has one row verified for Forever (level 29). Objective counts have no machine source: text plus in-game captures only. Label facts taken from Classic as unverified. What is a kill comes from data, in `kills.is_kill_objective` and `Catalog:item`: QuestieDB's objective icon (`how`), the Forever item record's droppers, and the Forever item-spell tables (`made_by`). QuestieDB's drop-rate table is Classic data and only supplies rates.
 
@@ -73,6 +73,8 @@ Do these in order every time, including for a one-line fix. Run them again on la
 - Objective counts can't be checked by machine.
 - Drop rates are QuestieDB's Classic table unless the local counts file gives a hand-checked one; an unknown rate uses 3 kills an item.
 - An objective QuestieDB marks interact or event pays no kill XP, even where the player must kill the target first.
+- Inside a sticky row's span the character has none of that row's kill XP yet, so a level check there reads low.
+- QuestieDB `triggerEnd` (explore) objectives are not in the catalog; a step for one shows as not advancing.
 - That quest items drop only while the quest is in the log is Classic behaviour, unverified for Forever.
 - Arrival data has gaps; they show up as `arrival-data-gap` notices.
 - The tool setup is degraded: CodeGraph MCP isn't configured. Use Grep/Read until it's available.
