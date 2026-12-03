@@ -695,9 +695,11 @@ kill. Three rules decide it:
   creature is someone you talk to instead.
 - **Who drops an item** comes from QuestieDB's Forever item record. Its Classic
   drop table only gives the rates for those droppers; a mob the table names but
-  the record does not is left out, with a note on the item. Other ways the
-  record gives to get the item show as `sources` (`object`, `vendor`,
-  `container`), and an item with no droppers needs no kills.
+  the record does not is left out, with a note on the item that `hwc quest <id>`
+  shows in the notes of each quest that wants it. Other ways the record gives
+  to get the item show as `sources` (`object`, `vendor`, `container`), and an
+  item with no droppers needs no kills; that quest's notes say so, with those
+  sources.
 - **An item the quest's own item makes** (`made_by`) needs no kill: you use the
   item the quest gave you, as with The Super Snapper FX. This comes from the
   Forever client tables ItemXItemEffect, ItemEffect and SpellEffect, which

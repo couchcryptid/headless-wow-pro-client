@@ -108,6 +108,9 @@ QUESTS[1131] = { name = "Fixture Solo" }
 QUESTS[1132] = { name = "Fixture Solo", preQuestSingle = { 1105 } }
 -- Counts file item rates: 5103 has a hand-checked rate.
 QUESTS[1133] = { name = "Fixture Sigils Catalog", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5103, "Fixture Sigil" } } }, objectivesText = { "Get 4 Fixture Sigil." } }
+-- Item notes on the quest: 5104 has a left-out dropper; 5105 has no dropper, only an object.
+QUESTS[1134] = { name = "Fixture Gem Hunt", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5104, "Fixture Gem" } } }, objectivesText = { "Get 2 Fixture Gem." } }
+QUESTS[1135] = { name = "Fixture Bottle Hunt", questLevel = 1, requiredLevel = 1, objectives = { nil, nil, { { 5105, "Fixture Bottle" } } }, objectivesText = { "Get 2 Fixture Bottle." } }
 
 local NPCS = {
   [2001] = { name = "Fixture Giver", minLevel = 5, maxLevel = 5, rank = 0, spawns = { [12] = { { 10.5, 20.5 }, { 11, 21 } } },

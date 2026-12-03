@@ -267,6 +267,12 @@ describe("catalog (fixtures)", function()
     it("is never made_by without the Forever tables", function()
       assert.is_nil(cat:quest(1021).objectives[1].made_by)
     end)
+
+    it("gets no no-droppers note: its made_by note says how it is obtained", function()
+      -- 5202's record lists a dropper; take it away to reach the no-droppers case.
+      fcat._items[5202] = { id = 5202, name = "Fixture Snapshot", drops = {}, notes = {} }
+      assert.is_false(has_note(fcat:quest(1021), "has no droppers"))
+    end)
   end)
 
   it("notes an icon QuestieDB does not define and leaves how out", function()
@@ -491,6 +497,13 @@ describe("catalog (fixtures)", function()
       assert.are.same({}, i.drops)
       assert.are.same({ "object" }, i.sources)
       assert.is_nil(require("hwc.world.kills").objective_kills(cat, { kind = "item", ids = { 5105 }, count = 12 }))
+    end)
+    it("copies the item's notes onto a quest that wants it", function()
+      assert.is_true(has_note(cat:quest(1134),
+        "item 5104: 1 Classic drop-table dropper not in the Forever item record was left out"))
+    end)
+    it("notes on a quest that its item has no droppers, with the item's other sources", function()
+      assert.is_true(has_note(cat:quest(1135), "item 5105 has no droppers in the Forever item record (sources: object)"))
     end)
     it("keeps a record dropper the table lacks with no rate, in npc order", function()
       local i = cat:item(5106)

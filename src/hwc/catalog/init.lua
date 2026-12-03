@@ -548,10 +548,28 @@ local function build_quest(self, id)
 
   if self.forever then mark_made_items(self, quest, q, note) end
 
-  -- Say so when an item objective's drop rates come from the counts file.
+  -- Say so when an item objective's drop rates come from the counts file. The item's own
+  -- notes (left-out droppers), and an item with no dropper (it costs no kills), show on
+  -- the quest too, where `hwc quest <id>` prints them. A made_by item's note already says
+  -- how it is obtained.
+  local seen = {}
+  for _, n in ipairs(notes) do seen[n] = true end
+  local function note_once(s)
+    if not seen[s] then seen[s] = true; note(s) end
+  end
   for _, o in ipairs(quest.objectives) do
-    local rated = o.kind == "item" and o.ids and self.item_rates[tostring(o.ids[1])]
-    if rated then note("item " .. o.ids[1] .. " drop rates from the counts file (" .. rated.source .. ")") end
+    local item_id = o.kind == "item" and o.ids and o.ids[1]
+    local rated = item_id and self.item_rates[tostring(item_id)]
+    if rated then note("item " .. item_id .. " drop rates from the counts file (" .. rated.source .. ")") end
+    local it = item_id and self:item(item_id)
+    if it then
+      for _, n in ipairs(it.notes or {}) do note_once("item " .. item_id .. ": " .. n) end
+      if #(it.drops or {}) == 0 and not o.made_by then
+        local s = "item " .. item_id .. " has no droppers in the Forever item record"
+        if it.sources then s = s .. " (sources: " .. table.concat(it.sources, ", ") .. ")" end
+        note_once(s)
+      end
+    end
   end
 
   -- A quest with a count nobody checked cannot be called verified: one assumed, or
