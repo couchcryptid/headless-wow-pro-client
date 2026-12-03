@@ -240,7 +240,7 @@ function QuestLog:turn_in(qid)
   end
   self.history[qid] = true
   remove(self, qid)
-  if self.world.kill_share then self.world.kill_share:forget(qid) end
+  if self.world.kill_share then self.world.kill_share:forget() end
   self:_record("quest_turn_in", { id = qid, xp = gained, levels = levels })
   return true, nil, gained, levels, bags
 end
@@ -255,7 +255,7 @@ end
 function QuestLog:abandon(qid)
   if not self.entries_by_id[qid] then return false end
   remove(self, qid)
-  if self.world.kill_share then self.world.kill_share:forget(qid) end
+  if self.world.kill_share then self.world.kill_share:forget() end
   self:_record("quest_abandon", { id = qid })
   return true
 end
